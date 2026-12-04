@@ -16,6 +16,10 @@ path = "src/lib.rs"
 [[bin]]
 name = "scriptrunner-gui"
 path = "src/main.rs"
+# main.rs has no tests (they are in the lib and in tests/). With `test = true` cargo also builds an empty test
+# executable for the bin, and the manifest linker args of build.rs reach it too: on Windows it would ask for
+# elevation, and `cargo test` from a terminal that is not elevated would fail with error 740.
+test = false
 
 [dependencies]
 # wgpu only (plan D14). The spike on a Windows machine with no GPU showed wgpu opening through DX12's

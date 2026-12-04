@@ -440,8 +440,11 @@ o passo do CI que confere o manifesto (PowerShell, nunca rodou: não há `pwsh` 
   dois passos: `cargo tree` sem `rusqlite` (nas duas) e, no Windows, uma busca de bytes por `requireAdministrator`
   que exige o texto em `scriptrunner-gui.exe` e **proíbe** em `scriptrunner.exe` e nos executáveis de teste
   (`ui-*`, `backend-*`, `scriptrunner_gui-*`): o runner é elevado e não perceberia um executável de teste que exigisse
-  elevação (erro 740 para quem não está elevado). **A sintaxe das aspas do `/MANIFESTUAC` em `build.rs` continua de
-  memória**: só o primeiro CI do Windows com esse passo prova ou refuta.
+  elevação (erro 740 para quem não está elevado). **Resultado do primeiro CI (04/12/2026):** a sintaxe do
+  `/MANIFESTUAC` em `build.rs` está certa, `scriptrunner-gui.exe` embute `requireAdministrator` (D15 confirmada em
+  build MSVC) e a CLI e o `backend-*.exe` não. A checagem pegou um erro real: o executável de teste do `[[bin]]`
+  (`scriptrunner_gui-*.exe`, vazio, o `main.rs` não tem testes) também recebia o manifesto, e pediria elevação no
+  `cargo test` de quem não está elevado. Corrigido com `test = false` no `[[bin]]` do `Cargo.toml`.
 - **3.12:** README com a seção *Usar a GUI* (como abrir, por que o UAC aparece, telas, wgpu sem GPU), o checklist
   manual de 13 itens (os 11 do plano, mais a conferência do "Excluir" e dos diálogos de arquivo) e o estado atual
   atualizado. **Capturas de tela não foram incluídas**: a GUI nunca foi vista numa tela real a partir daqui; ficam
