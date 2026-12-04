@@ -7,8 +7,9 @@ Task Scheduler.
 **Estado atual:** motor (fase 1), IPC local (leva 1), serviço do Windows (leva 2) e interface gráfica (leva 3)
 prontos. O `daemon` roda em modo console, e o serviço `ScriptRunner` roda o mesmo daemon como serviço do
 Windows. A CLI `scriptrunner` e a GUI `scriptrunner-gui` (egui) são clientes do daemon por IPC. A GUI tem
-painel, histórico, configurações, editor de tarefas e logs, e ainda está em validação no Windows. O que
-falta da leva 3 (testes de UI, CI da GUI, revisão) está em `docs/PLANO-LEVA-3.md`.
+painel, histórico, configurações, editor de tarefas e logs, com testes de interface automáticos no Linux e no
+CI. Ela ainda precisa ser validada numa janela real do Windows: o checklist está em *O que conferir no
+Windows* abaixo, e o plano e o estado detalhado em `docs/PLANO-LEVA-3.md`.
 
 O desenvolvedor trabalha no Linux, então as partes específicas do Windows (pipe, serviço, ACLs) não
 puderam ser executadas localmente. Elas são checadas pelo CI do Windows e pelo checklist manual abaixo.
@@ -106,6 +107,31 @@ $sr = ".\target\release\scriptrunner.exe"
 
 Outros comandos: `enable`, `disable`, `delete`.
 
+## Usar a GUI
+
+A GUI (`scriptrunner-gui.exe`) é só mais um cliente do daemon, como a CLI: precisa do serviço (ou de
+`scriptrunner daemon`) rodando e mostra "daemon parado" enquanto ele não responde, reconectando sozinha quando
+ele volta.
+
+```powershell
+.\target\release\scriptrunner-gui.exe      # ou duplo clique, ou `make gui` para compilar e abrir em debug
+```
+
+`make gui` usa `cargo run`, que não mostra o UAC: num terminal **sem** elevação o Windows recusa abrir o
+executável (erro 740). No Windows, rode o `make gui` num terminal elevado.
+
+- **Ela pede elevação (UAC) ao abrir.** O pipe do daemon só aceita SYSTEM e Administradores, porque quem fala
+  com ele executa código como SYSTEM. Por isso o `.exe` carrega um manifesto `requireAdministrator`, e o Windows
+  mostra o UAC antes da janela. Não há como abrir a GUI sem elevação; sem ela só veria "acesso negado".
+- **Telas:** *Tarefas* (executar agora, parar, pausar a agenda, editar, duplicar, excluir, busca por nome),
+  *Histórico* (filtros por tarefa, status e período, com páginas), a execução com o **log ao vivo** (filtro por
+  saída, copiar, exportar para arquivo) e *Configurações*. O editor de tarefa valida em tempo real e mostra as
+  cinco próximas execuções da agenda.
+- **Sem GPU, em RDP ou numa VM:** a janela é desenhada pelo `wgpu`, que cai para o adaptador de software do
+  DirectX quando não há placa de vídeo. Nessas máquinas o desenho usa a CPU.
+- **Capturas de tela:** ainda não incluídas. Precisam ser tiradas numa janela real do Windows (a GUI nunca foi
+  vista numa tela fora dos testes automáticos).
+
 ## Instalar como serviço do Windows
 
 Com o serviço instalado, o motor roda sem nenhuma sessão aberta e sobe com a máquina. Os comandos
@@ -185,6 +211,27 @@ Checklist manual do serviço (só dá para confirmar no Windows):
    do pipe, a CLI recusa conectar.
 10. `scriptrunner service uninstall` remove o serviço e mantém a pasta de dados.
 
+Checklist manual da GUI (só dá para confirmar no Windows; os testes automáticos desenham as telas em memória,
+sem janela, sem GPU e sem o UAC):
+
+1. Abrir `scriptrunner-gui.exe` por duplo clique: o UAC aparece e, depois de aceitar, a janela abre.
+2. A janela também abre numa sessão RDP e numa VM sem GPU (valida o uso do `wgpu`).
+3. Com o serviço parado, a barra mostra "daemon parado"; ao iniciar o serviço, a GUI reconecta sozinha e a lista
+   aparece.
+4. Criar uma tarefa `.bat` com caminho com espaços e agenda de 1 minuto: aparece no painel, dispara sozinha, e o
+   log mostra os acentos corretamente.
+5. Executar agora e acompanhar o log ao vivo: as linhas chegam enquanto o script roda, sem travar a janela.
+6. Parar uma execução longa pela GUI: o status vira `interrupted`.
+7. Abrir a GUI duas vezes: as duas recebem os eventos de uma execução disparada por uma delas.
+8. Reiniciar o serviço com a GUI aberta: ela recupera a conexão e refaz a lista.
+9. Exportar o log de uma execução grande (mais de 8 MiB) para arquivo, completo.
+10. Mudar o limite de concorrência em Configurações e confirmar que vale sem reiniciar.
+11. DPI alto (150% e 200%) e tela secundária: texto legível, nada cortado.
+12. No painel, **Excluir** abre a confirmação e só a confirmação apaga a tarefa (um bug que impedia a janela de
+    abrir foi encontrado e corrigido pelos testes de interface; vale conferir na janela real).
+13. Os botões *Escolher arquivo* e *Escolher pasta* do editor e o *Exportar* do log abrem o diálogo do Windows
+    (nenhum teste automático os clica, porque abririam um diálogo de verdade).
+
 ## Integração contínua e versão do Rust
 
 - O CI (GitHub Actions) roda `cargo fmt --check`, `cargo clippy -D warnings` e `cargo test` em Ubuntu e Windows.
@@ -192,8 +239,15 @@ Checklist manual do serviço (só dá para confirmar no Windows):
   permissões da pasta de dados, para e remove o serviço (com limpeza em `always()`).
 - O runner é administrador, então esse job não detecta erro de permissão para usuário comum. Por isso existe o
   item 3 do checklist manual (terminal sem elevação).
+- Dois passos extras no job `test`: um confere que a GUI **não** puxa `rusqlite` fora dos testes
+  (`cargo tree -p scriptrunner-gui -e normal,build`), e, no Windows, que só o `scriptrunner-gui.exe` embute o
+  manifesto `requireAdministrator` (nem a CLI nem os executáveis de teste, que falhariam com o erro 740 para quem
+  não está elevado). O runner é elevado, então só essa checagem de bytes percebe um manifesto em lugar errado.
+- Os testes de interface (`crates/gui/tests/ui.rs`, `egui_kittest`) rodam em memória, sem GPU, e navegam pela
+  árvore de acessibilidade: achar o botão pelo rótulo, clicar, digitar. O que um clique pede (um comando ao
+  daemon ou uma mudança de tela) é lido do resultado da tela.
 - A toolchain é fixada em `rust-toolchain.toml` (Rust 1.99.1); o mínimo suportado é 1.88, por causa da edition 2024 e de let-chains.
-- Os planos de desenvolvimento estão em `docs/PLANO-LEVA-0-1.md` (levas 0 e 1) `docs/PLANO-LEVA-2.md` (serviço do Windows) e `docs/PLANO-LEVA-3.md` (interface gráfica, em andamento).
+- Os planos de desenvolvimento estão em `docs/PLANO-LEVA-0-1.md` (levas 0 e 1) `docs/PLANO-LEVA-2.md` (serviço do Windows) e `docs/PLANO-LEVA-3.md` (interface gráfica).
 
 ## Desenvolvimento no Linux
 

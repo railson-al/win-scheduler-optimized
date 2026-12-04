@@ -226,11 +226,11 @@ fn table(ui: &mut egui::Ui, outcome: &mut Outcome, rows: &[&TaskOverview], conne
 
 /// The task whose deletion the user asked for and has not confirmed yet, if any.
 fn pending_delete(ui: &egui::Ui) -> Option<TaskId> {
-    ui.ctx().data(|data| data.get_temp::<TaskId>(pending_key(ui)))
+    ui.ctx().data(|data| data.get_temp::<TaskId>(pending_key()))
 }
 
 fn set_pending_delete(ui: &egui::Ui, id: Option<TaskId>) {
-    let key = pending_key(ui);
+    let key = pending_key();
     ui.ctx().data_mut(|data| {
         if let Some(id) = id {
             data.insert_temp(key, id);
@@ -240,8 +240,12 @@ fn set_pending_delete(ui: &egui::Ui, id: Option<TaskId>) {
     });
 }
 
-fn pending_key(ui: &egui::Ui) -> Id {
-    ui.scope_id().with("dashboard_pending_delete")
+/// A fixed id, not one derived from `ui.scope_id()`. The request is stored by `table`, which runs in a child
+/// `Ui` of the page, and read by `delete_dialog`, which runs in the screen's own `Ui`; egui gives a child a
+/// scope of its own, so an id built from the scope was different on each side and "Excluir" never opened
+/// the dialog (found by the interface tests, `crates/gui/tests/ui.rs`).
+fn pending_key() -> Id {
+    Id::unique("dashboard_pending_delete")
 }
 
 fn delete_dialog(ui: &mut egui::Ui, outcome: &mut Outcome, state: &AppState) {

@@ -37,3 +37,6 @@ scriptrunner-service = { version = "0.1.0", path = "../service" }
 scriptrunner-storage = { version = "0.1.0", path = "../storage" }
 tempfile = "3.27.0"
 tokio-util = "0.7.20"
+# Interface tests (3.10). No `wgpu`/`snapshot` features: CI runners have no GPU, and these tests drive
+# the views through the accessibility tree instead of comparing pixels.
+egui_kittest = "0.37.0"

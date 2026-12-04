@@ -43,6 +43,60 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+      # Acceptance of leva 3: the GUI must not pull in SQLite. Without `-e normal,build`, `cargo tree` also
+      # lists dev-dependencies, and the backend tests use the service (and storage) on purpose.
+      - name: The GUI has no SQLite in production
+        shell: bash
+        run: |
+          if cargo tree -p scriptrunner-gui -e normal,build | grep -q rusqlite; then
+            echo "scriptrunner-gui depends on rusqlite outside of its tests"
+            exit 1
+          fi
+
+      # Plan D15: only scriptrunner-gui.exe asks for elevation (requireAdministrator in its manifest). The
+      # other executables must not, or `cargo test` would fail with error 740 for a developer who is not
+      # elevated (the CI runner is, so only this check can notice it). The manifest is plain XML text inside
+      # the .exe, so a byte search is enough.
+      - name: The GUI asks for elevation, nothing else does
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo build -p scriptrunner-gui
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit code $LASTEXITCODE" }
+
+          # The manifest is XML text, normally UTF-8; UTF-16 is searched too so that a manifest in another
+          # encoding is not mistaken for a missing one.
+          function Has-Manifest([string]$path) {
+            $bytes = [System.IO.File]::ReadAllBytes($path)
+            foreach ($encoding in @([System.Text.Encoding]::ASCII, [System.Text.Encoding]::Unicode)) {
+              if ($encoding.GetString($bytes).Contains('requireAdministrator')) { return $true }
+            }
+            return $false
+          }
+
+          $gui = 'target\debug\scriptrunner-gui.exe'
+          if (-not (Has-Manifest $gui)) {
+            throw "$gui does not embed requireAdministrator in its manifest"
+          }
+          Write-Host "$gui asks for elevation"
+
+          # The test executables of the GUI crate and the CLI. `ui-*` and `backend-*` are its integration
+          # tests, `scriptrunner_gui-*` its unit tests (hashes follow the dash).
+          $others = @('target\debug\scriptrunner.exe') +
+            (Get-ChildItem 'target\debug\deps' -File |
+              Where-Object { $_.Name -match '^(ui|backend|scriptrunner_gui)-[0-9a-f]+\.exe$' } |
+              ForEach-Object { $_.FullName })
+          if ($others.Count -lt 3) {
+            throw "expected the CLI and the GUI test executables, found: $($others -join ', ')"
+          }
+          foreach ($exe in $others) {
+            if (Has-Manifest $exe) {
+              throw "$exe asks for elevation, and only scriptrunner-gui.exe should"
+            }
+            Write-Host "$exe does not ask for elevation"
+          }
+
   windows-service:
     name: windows service
     runs-on: windows-latest

@@ -408,6 +408,52 @@ Depois, no PowerShell **sem** elevação, com você logado, uma tarefa de teste 
 
 O Bloco de Notas deve aparecer na sua tela. Em seguida, o robô real, marcando a caixa no editor da GUI.
 
+### 3.10 a 3.13 Testes de interface, CI, README e revisão: 3.10 a 3.12 prontas no Linux, 3.13 só em parte, passo do CI do Windows por confirmar
+
+Verificado: fmt, `clippy -D warnings` no Linux e no alvo Windows, `cargo test --workspace` inteiro verde (192 testes
+unitários do `gui`, 11 do backend, **13 de interface novos**), seis rodadas seguidas dos de interface sem falha,
+`cargo tree -p scriptrunner-gui -e normal,build` sem `rusqlite` e um único `egui` 0.37 na árvore. **Não verificado:**
+o passo do CI que confere o manifesto (PowerShell, nunca rodou: não há `pwsh` aqui) e nada da janela no Windows.
+
+- **3.10:** `crates/gui/tests/ui.rs`, com `egui_kittest` 0.37.0 sem features (sem `wgpu` nem `snapshot`: o CI não tem
+  GPU). Cada tela roda num `Harness` que guarda a tela, o `AppState` e o que ela pediu (`Outcome`); o teste acha o
+  botão pelo rótulo (vindo do `i18n`, não de texto fixo), clica e lê o comando ou a navegação resultante. Cobre o
+  painel (executar agora numa de duas linhas, parar, botões desligados sem conexão, excluir só com confirmação,
+  cancelar), o editor (formulário vazio não salva, tipo de script desconhecido mostra o erro, formulário certo salva
+  e o `TaskSaved` do daemon fecha a tela, sem conexão não salva, cancelar com alterações pergunta) e a execução
+  (abrir pede cabeçalho e log, linhas chegam e se acumulam, o filtro de erros esconde e devolve, parar e voltar).
+  Nunca clica nos botões de arquivo (`rfd` abriria um diálogo de verdade).
+- **Bug real achado e corrigido: "Excluir" no painel não fazia nada.** `pending_key` usava `ui.scope_id()`, e no
+  egui 0.37 um `Ui` filho tem escopo próprio (`pai.with("child")`). `table()` roda dentro de `ui::page` (um filho) e
+  gravava o pedido de exclusão numa chave; `delete_dialog()` lia com o `Ui` da tela, outra chave: o diálogo nunca
+  abria. O teste unitário antigo gravava a chave pelo `Ui` externo e por isso passava. Agora a chave é fixa
+  (`Id::unique`). As outras telas já usavam ids fixos. Veio de um teste de interface que falhava antes da correção.
+- **Achado que ficou para decidir: os campos de texto do editor não têm nome acessível.** O rótulo ao lado é um
+  `label` solto, sem `labelled_by`, então leitor de tela e o verificador do kittest (9 campos acusados) não
+  sabem o que cada campo é. O teste do editor desliga essa checagem (`check_names = false`, comentado) e acha os
+  campos pela ordem (0 = nome, 1 = caminho do script). Corrigir é fazer `ui::field` entregar o id do rótulo ao
+  campo e encadear `.labelled_by(id)` nos ~9 campos do editor e nos das configurações; aí os testes poderiam achar
+  os campos pelo nome e a checagem voltaria a ligar. O painel e a execução passam na checagem.
+- **Telas com spinner (execução em andamento, "Salvando…") nunca "assentam"**, então `Harness::run` estoura o limite
+  de passos; esses testes usam `run_steps(3)`.
+- **3.11:** o `test` do CI já compilava e testava a GUI em ubuntu e windows (verde nos últimos cinco commits). Entraram
+  dois passos: `cargo tree` sem `rusqlite` (nas duas) e, no Windows, uma busca de bytes por `requireAdministrator`
+  que exige o texto em `scriptrunner-gui.exe` e **proíbe** em `scriptrunner.exe` e nos executáveis de teste
+  (`ui-*`, `backend-*`, `scriptrunner_gui-*`): o runner é elevado e não perceberia um executável de teste que exigisse
+  elevação (erro 740 para quem não está elevado). **A sintaxe das aspas do `/MANIFESTUAC` em `build.rs` continua de
+  memória**: só o primeiro CI do Windows com esse passo prova ou refuta.
+- **3.12:** README com a seção *Usar a GUI* (como abrir, por que o UAC aparece, telas, wgpu sem GPU), o checklist
+  manual de 13 itens (os 11 do plano, mais a conferência do "Excluir" e dos diálogos de arquivo) e o estado atual
+  atualizado. **Capturas de tela não foram incluídas**: a GUI nunca foi vista numa tela real a partir daqui; ficam
+  para quem rodar no Windows.
+- **3.13: só em parte, e não é a revisão que o plano descreve.** Feita por mim, sem os agentes `rust-reviewer` e
+  `security-reviewer` (não foram pedidos). Olhei `ipc/src/pipe_security.rs` (DACL protegida só SYSTEM e
+  Administradores, `bInheritHandle: 0`, `LocalFree` no `Drop`) e a criação do pipe em `transport.rs`
+  (`first_pipe_instance(true)` e `reject_remote_clients(true)`): sem achados. **Mas esse é código da leva 2, não o diff
+  da leva 3.** O crate `gui` (cerca de 10 mil linhas) e o protocolo v2 não passaram por revisão linha a linha; o
+  `unsafe` de `core/src/executor/interactive.rs` já foi revisto no commit `ec13931` e não foi relido. Falta rodar
+  `/rust-review` e o `security-reviewer` sobre `baac187..HEAD`, o que depende de o usuário autorizar os agentes.
+
 ## Fora desta leva
 
 Ícone de bandeja e notificações, instalador MSI, escolher o usuário ou guardar credencial para "executar como", tema escuro e atalhos extras, importar e
