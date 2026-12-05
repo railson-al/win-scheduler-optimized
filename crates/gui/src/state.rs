@@ -476,6 +476,45 @@ impl StreamFilter {
     }
 }
 
+/// How many lines of each kind the log holds, whatever the filters say. Kept as lines come and go, so the
+/// screen never walks a long log just to count it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StreamCounts {
+    pub stdout: usize,
+    pub stderr: usize,
+    pub meta: usize,
+}
+
+impl StreamCounts {
+    fn slot(&mut self, kind: LogKind) -> &mut usize {
+        match kind {
+            LogKind::Stdout => &mut self.stdout,
+            LogKind::Stderr => &mut self.stderr,
+            LogKind::Meta => &mut self.meta,
+        }
+    }
+
+    fn add(&mut self, kind: LogKind) {
+        *self.slot(kind) += 1;
+    }
+
+    fn remove(&mut self, kind: LogKind) {
+        let slot = self.slot(kind);
+        *slot = slot.saturating_sub(1);
+    }
+
+    pub fn total(self) -> usize {
+        self.stdout + self.stderr + self.meta
+    }
+}
+
+/// `text` with its letters lower-cased, one character at a time. The log search compares text in this form
+/// on both sides, so that it ignores case and so that the position of a match in the folded text can be
+/// carried back to the original (a whole-string `to_lowercase` can change a letter's length).
+pub fn fold_case(text: &str) -> String {
+    text.chars().flat_map(char::to_lowercase).collect()
+}
+
 /// One execution open on screen, with its log as far as it has been read.
 #[derive(Debug)]
 pub struct LogView {
@@ -494,8 +533,10 @@ pub struct LogView {
     /// Following (or loading) failed. Shown with a retry.
     pub failure: Option<Failure>,
     pub streams: StreamFilter,
-    /// Keep the view scrolled to the newest line.
-    pub stick_to_bottom: bool,
+    /// What the user typed in the search box. Only the lines that contain it (ignoring case) are shown.
+    pub query: String,
+    /// How many lines of each kind `entries` holds.
+    pub counts: StreamCounts,
 }
 
 impl LogView {
@@ -510,7 +551,8 @@ impl LogView {
             finished: false,
             failure: None,
             streams: StreamFilter::default(),
-            stick_to_bottom: true,
+            query: String::new(),
+            counts: StreamCounts::default(),
         }
     }
 
@@ -521,10 +563,15 @@ impl LogView {
             return;
         }
         self.next_offset = chunk.next_offset;
+        for entry in &chunk.entries {
+            self.counts.add(entry.kind);
+        }
         self.entries.extend(chunk.entries);
         if self.entries.len() > MAX_LOG_ENTRIES {
             let excess = self.entries.len() - MAX_LOG_ENTRIES;
-            self.entries.drain(..excess);
+            for entry in self.entries.drain(..excess) {
+                self.counts.remove(entry.kind);
+            }
             self.dropped += excess;
         }
     }
@@ -534,9 +581,20 @@ impl LogView {
         !self.finished && self.failure.is_none() && !self.missing
     }
 
-    /// The lines the stream filter lets through.
+    /// What the search looks for: the query without the spaces at its ends, folded. Empty means no search.
+    pub fn needle(&self) -> String {
+        fold_case(self.query.trim())
+    }
+
+    /// Whether `entry` passes the stream filter and contains `needle` (from [`Self::needle`]).
+    pub fn passes(&self, entry: &LogEntry, needle: &str) -> bool {
+        self.streams.shows(entry.kind) && (needle.is_empty() || fold_case(&entry.text).contains(needle))
+    }
+
+    /// The lines the stream filter and the search let through.
     pub fn visible(&self) -> impl Iterator<Item = &LogEntry> {
-        self.entries.iter().filter(|entry| self.streams.shows(entry.kind))
+        let needle = self.needle();
+        self.entries.iter().filter(move |entry| self.passes(entry, &needle))
     }
 
     /// The visible lines as text, for "copy".
@@ -984,6 +1042,79 @@ mod tests {
         let texts: Vec<_> = log.visible().map(|e| e.text.as_str()).collect();
         assert_eq!(texts, ["out"]);
         assert!(log.visible_text().contains("[OUT] out") && !log.visible_text().contains("err"));
+    }
+
+    #[test]
+    fn the_search_hides_lines_without_the_text_ignoring_case_and_the_copy_follows_it() {
+        let mut log = LogView::new(ExecutionId::new());
+        log.receive(chunk(
+            1,
+            vec![
+                entry(LogKind::Stdout, "Conectando ao SERVIDOR"),
+                entry(LogKind::Stdout, "tudo certo"),
+                entry(LogKind::Stderr, "falha no servidor"),
+                entry(LogKind::Meta, "servidor encerrado"),
+            ],
+        ));
+        log.query = "  Servidor ".into();
+        let texts: Vec<_> = log.visible().map(|e| e.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            ["Conectando ao SERVIDOR", "falha no servidor", "servidor encerrado"]
+        );
+
+        // The search and the stream filter work together.
+        log.streams.meta = false;
+        assert_eq!(log.visible().count(), 2);
+        let copied = log.visible_text();
+        assert!(copied.contains("falha no servidor") && !copied.contains("tudo certo"));
+        assert!(!copied.contains("encerrado"));
+
+        // Accented letters are ordinary letters; a blank query is no search.
+        log.query = "ÇÃO".into();
+        assert_eq!(log.visible().count(), 0);
+        log.entries.push(entry(LogKind::Stdout, "Operação concluída"));
+        assert_eq!(log.visible().count(), 1);
+        log.query = "   ".into();
+        assert_eq!(
+            log.visible().count(),
+            log.entries.iter().filter(|e| log.streams.shows(e.kind)).count()
+        );
+    }
+
+    #[test]
+    fn the_counts_follow_the_lines_that_come_and_the_ones_that_leave() {
+        let mut log = LogView::new(ExecutionId::new());
+        log.receive(chunk(
+            1,
+            vec![
+                entry(LogKind::Stderr, "primeira"),
+                entry(LogKind::Stdout, "b"),
+                entry(LogKind::Meta, "c"),
+            ],
+        ));
+        assert_eq!(
+            log.counts,
+            StreamCounts {
+                stdout: 1,
+                stderr: 1,
+                meta: 1
+            }
+        );
+        let many = (0..MAX_LOG_ENTRIES)
+            .map(|n| entry(LogKind::Stdout, &n.to_string()))
+            .collect();
+        log.receive(chunk(2, many));
+        // The three old lines left, whatever they were.
+        assert_eq!(log.dropped, 3);
+        assert_eq!(log.counts.total(), log.entries.len());
+        assert_eq!(log.counts.stderr, 0);
+    }
+
+    #[test]
+    fn folding_ignores_case_one_character_at_a_time() {
+        assert_eq!(fold_case("Ação ÇÃO"), "ação ção");
+        assert_eq!(fold_case(""), "");
     }
 
     #[test]

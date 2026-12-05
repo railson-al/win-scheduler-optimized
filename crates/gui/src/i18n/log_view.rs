@@ -16,7 +16,6 @@ pub enum Text {
     NoValue,
 
     // Header.
-    Status,
     Trigger,
     ScheduledFor,
     Started,
@@ -26,6 +25,8 @@ pub enum Text {
     LogSize,
     FailureReason,
     LogTruncated,
+    /// The collapsible block with the secondary facts of the execution.
+    Details,
 
     // Following the log.
     Live,
@@ -34,6 +35,12 @@ pub enum Text {
 
     // Actions.
     ExportToFile,
+    /// Hover help of "Copiar": what it copies.
+    CopyHint,
+    /// Hover help of "Exportar…": what it writes.
+    ExportHint,
+    /// The right-click menu of a line.
+    CopyLine,
     ExportPending,
     FileFilterLog,
     /// `{count}` lines left the screen.
@@ -47,11 +54,33 @@ pub enum Text {
     ShowOutput,
     ShowErrors,
     ShowMeta,
-    KeepScrolled,
+    Search,
+    SearchHint,
+    ClearSearch,
 
     // The body.
     NoLines,
     NoLinesMatch,
+    /// `{query}`.
+    NoLinesSearch,
+    /// The button that goes back to the newest line.
+    GoToEnd,
+    /// `{count}` lines arrived while the user was reading above.
+    GoToEndNew,
+    GoToEndNewOne,
+
+    // The footer.
+    LineOne,
+    /// `{count}`.
+    Lines,
+    /// `{shown}` and `{total}`.
+    LinesOf,
+    ErrorOne,
+    /// `{count}`.
+    Errors,
+    /// `{count}` lines left the screen; the search covers only what is left.
+    DroppedShort,
+    DroppedSearch,
 
     /// The start of a suggested file name, when the task has no usable name.
     DefaultFileName,
@@ -77,7 +106,6 @@ fn pt_br(key: Text) -> &'static str {
         Text::NotFound => "Execução não encontrada.",
         Text::NoValue => "—",
 
-        Text::Status => "Status",
         Text::Trigger => "Gatilho",
         Text::ScheduledFor => "Agendada para",
         Text::Started => "Início",
@@ -87,12 +115,16 @@ fn pt_br(key: Text) -> &'static str {
         Text::LogSize => "Tamanho do log",
         Text::FailureReason => "Motivo da falha",
         Text::LogTruncated => "O log foi truncado pelo limite de tamanho.",
+        Text::Details => "Detalhes",
 
         Text::Live => "acompanhando ao vivo",
         Text::Complete => "log completo",
         Text::RetryFollowing => "Tentar de novo",
 
         Text::ExportToFile => "Exportar…",
+        Text::CopyHint => "Copia as linhas mostradas, de acordo com os filtros e a busca.",
+        Text::ExportHint => "Salva o log completo da execução, sem filtros.",
+        Text::CopyLine => "Copiar linha",
         Text::ExportPending => "Escolha onde salvar o arquivo…",
         Text::FileFilterLog => "Arquivo de log",
         Text::DroppedLines => {
@@ -104,10 +136,24 @@ fn pt_br(key: Text) -> &'static str {
         Text::ShowOutput => "Saída",
         Text::ShowErrors => "Erros",
         Text::ShowMeta => "ScriptRunner",
-        Text::KeepScrolled => "Rolar até o fim",
+        Text::Search => "Buscar",
+        Text::SearchHint => "Filtrar linhas (Ctrl+F)",
+        Text::ClearSearch => "Limpar",
 
         Text::NoLines => "Ainda não há linhas.",
         Text::NoLinesMatch => "Nenhuma linha com os filtros escolhidos.",
+        Text::NoLinesSearch => "Nenhuma linha contém “{query}”.",
+        Text::GoToEnd => "Ir para o fim",
+        Text::GoToEndNew => "Ir para o fim ({count} novas)",
+        Text::GoToEndNewOne => "Ir para o fim (1 nova)",
+
+        Text::LineOne => "1 linha",
+        Text::Lines => "{count} linhas",
+        Text::LinesOf => "{shown} de {total} linhas",
+        Text::ErrorOne => "1 erro",
+        Text::Errors => "{count} erros",
+        Text::DroppedShort => "{count} linhas antigas fora da tela",
+        Text::DroppedSearch => "{count} linhas antigas fora da tela; a busca cobre só as demais",
 
         Text::DefaultFileName => "execucao",
     }

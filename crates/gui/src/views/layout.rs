@@ -175,10 +175,17 @@ fn the_editor_fits_every_window_and_stops_growing() {
     }
 }
 
-/// The log scrolls sideways on purpose (a line can be longer than the window), so only settling counts.
+/// The log scrolls sideways on purpose (a line can be longer than the window), so only settling counts. It is
+/// also drawn with a search on and with lines gone from the screen: the toolbar, the footer and the matches
+/// must not make it grow either.
 #[test]
 fn the_log_settles_whatever_its_lines_say() {
-    for data in [Data::Typical, Data::Extreme] {
+    for (data, searching) in [
+        (Data::Typical, false),
+        (Data::Extreme, false),
+        (Data::Typical, true),
+        (Data::Extreme, true),
+    ] {
         let mut state = crowded_state(data);
         let task = Task::new("t", "a.sh");
         let id = ExecutionId::new();
@@ -208,8 +215,13 @@ fn the_log_settles_whatever_its_lines_say() {
             }),
             Instant::now(),
         );
+        if searching {
+            let log = state.log.as_mut().unwrap();
+            log.query = "linha".into();
+            log.dropped = 12_345;
+        }
         let mut view: LogScreen = Default::default();
-        check("the log screen", None, |ui, _| {
+        check(&format!("the log screen, searching: {searching}"), None, |ui, _| {
             view.show(ui, &mut state);
         });
     }
