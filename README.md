@@ -125,7 +125,8 @@ executável (erro 740). No Windows, rode o `make gui` num terminal elevado.
   mostra o UAC antes da janela. Não há como abrir a GUI sem elevação; sem ela só veria "acesso negado".
 - **Telas:** *Tarefas* (executar agora, parar, pausar a agenda, editar, duplicar, excluir, busca por nome),
   *Histórico* (filtros por tarefa, status e período, com páginas), a execução com o **log ao vivo** (filtro por
-  saída, copiar, exportar para arquivo) e *Configurações*. O editor de tarefa valida em tempo real e mostra as
+  origem com contagem, busca de texto com destaque, `Ctrl+F` para buscar, rolagem que acompanha o fim e para
+  quando você sobe para ler, copiar o que está na tela ou uma linha, exportar o log completo) e *Configurações*. O editor de tarefa valida em tempo real e mostra as
   cinco próximas execuções da agenda.
 - **Sem GPU, em RDP ou numa VM:** a janela é desenhada pelo `wgpu`, que cai para o adaptador de software do
   DirectX quando não há placa de vídeo. Nessas máquinas o desenho usa a CPU.
@@ -231,6 +232,11 @@ sem janela, sem GPU e sem o UAC):
     abrir foi encontrado e corrigido pelos testes de interface; vale conferir na janela real).
 13. Os botões *Escolher arquivo* e *Escolher pasta* do editor e o *Exportar* do log abrem o diálogo do Windows
     (nenhum teste automático os clica, porque abririam um diálogo de verdade).
+14. Log de uma execução longa (dezenas de milhares de linhas): buscar (`Ctrl+F`), limpar com `Esc`, subir com a
+    roda do mouse durante a execução (o log para de descer e aparece *Ir para o fim (N novas)*), `Ctrl+End` e
+    `Ctrl+Home`, clique direito numa linha para *Copiar linha*, tema claro e escuro (a faixa de fundo das linhas de
+    erro e o destaque da busca devem ter contraste), janela estreita e larga. Anotar o tempo de resposta da busca
+    e da rolagem (no Linux, a medição de 200 mil linhas está em `a_full_log_is_searched_and_drawn_in_a_frame_or_two`).
 
 ## Integração contínua e versão do Rust
 

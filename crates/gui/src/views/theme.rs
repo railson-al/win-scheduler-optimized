@@ -21,6 +21,22 @@ pub fn tone_color(tone: Tone, dark: bool) -> Color32 {
     }
 }
 
+/// The soft band behind a line of the error stream in the log. It is the error colour at a low opacity, so the
+/// text keeps its contrast in both themes, and the line is set apart by more than the colour of its letters.
+pub fn error_band(dark: bool) -> Color32 {
+    let (r, g, b) = if dark { (248, 81, 73) } else { (207, 34, 46) };
+    Color32::from_rgba_unmultiplied(r, g, b, if dark { 36 } else { 26 })
+}
+
+/// The background of the part of a log line that matches the search.
+pub fn match_highlight(dark: bool) -> Color32 {
+    if dark {
+        Color32::from_rgba_unmultiplied(210, 153, 34, 110)
+    } else {
+        Color32::from_rgba_unmultiplied(255, 212, 0, 150)
+    }
+}
+
 /// The status name, coloured by its tone. Use it wherever a status is shown.
 pub fn status_text(ui: &Ui, status: ExecutionStatus) -> RichText {
     let color = tone_color(fmt::status_tone(status), ui.visuals().dark_mode);

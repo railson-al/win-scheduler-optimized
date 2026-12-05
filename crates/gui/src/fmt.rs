@@ -116,6 +116,19 @@ where
     at.with_timezone(zone).format("%H:%M:%S%.3f").to_string()
 }
 
+/// A whole number with a dot between the thousands, as in `1.234`.
+pub fn count(number: usize) -> String {
+    let digits = number.to_string();
+    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            grouped.push('.');
+        }
+        grouped.push(digit);
+    }
+    grouped
+}
+
 /// A byte count in binary units with a decimal comma: `812 B`, `3,0 MB`.
 pub fn bytes(count: u64) -> String {
     const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
@@ -192,6 +205,16 @@ fn clock(time: NaiveTime) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_count_has_a_dot_between_the_thousands() {
+        assert_eq!(count(0), "0");
+        assert_eq!(count(999), "999");
+        assert_eq!(count(1_000), "1.000");
+        assert_eq!(count(1_234), "1.234");
+        assert_eq!(count(200_000), "200.000");
+        assert_eq!(count(1_234_567), "1.234.567");
+    }
+
     use chrono::{FixedOffset, Weekday};
 
     use super::*;

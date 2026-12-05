@@ -10,7 +10,7 @@
 
 use std::time::Instant;
 
-use eframe::egui::{self, accesskit::Role};
+use eframe::egui::{self, Key, Modifiers, accesskit::Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use scriptrunner_core::logs::{LogChunk, LogEntry, LogKind};
@@ -426,7 +426,8 @@ fn the_error_filter_hides_stderr_lines_and_showing_them_again_brings_them_back()
     harness.get_by_label_contains("tudo certo");
     harness.get_by_label_contains("falhou o upload");
 
-    harness.get_by_label(log_text::t(log_text::Text::ShowErrors)).click();
+    let errors_chip = format!("{} (1)", log_text::t(log_text::Text::ShowErrors));
+    harness.get_by_label(&errors_chip).click();
     harness.run_steps(3);
     harness.get_by_label_contains("tudo certo");
     assert!(
@@ -434,7 +435,7 @@ fn the_error_filter_hides_stderr_lines_and_showing_them_again_brings_them_back()
         "stderr is hidden"
     );
 
-    harness.get_by_label(log_text::t(log_text::Text::ShowErrors)).click();
+    harness.get_by_label(&errors_chip).click();
     harness.run_steps(3);
     harness.get_by_label_contains("falhou o upload");
 }
@@ -452,4 +453,167 @@ fn stop_on_a_running_execution_stops_its_task_and_back_returns_to_history() {
     harness.get_by_label(log_text::t(log_text::Text::Back)).click();
     harness.run_steps(3);
     assert_eq!(harness.state().navigations, vec![Screen::History]);
+}
+
+/// A running execution whose log has these lines, drawn.
+fn log_with(lines: Vec<LogEntry>) -> (Execution, Harness<'static, Fixture<LogScreen>>) {
+    let execution = running_execution();
+    let mut harness = log_screen(&execution);
+    harness.run_steps(3);
+    deliver(&mut harness, &execution.id, lines);
+    (execution, harness)
+}
+
+fn search_box<'a>(harness: &'a Harness<'static, Fixture<LogScreen>>) -> egui_kittest::Node<'a> {
+    harness.get_by_role_and_label(Role::TextInput, log_text::t(log_text::Text::Search))
+}
+
+fn type_in_search(harness: &mut Harness<'static, Fixture<LogScreen>>, text: &str) {
+    search_box(harness).focus();
+    harness.run_steps(2);
+    search_box(harness).type_text(text);
+    harness.run_steps(3);
+}
+
+#[test]
+fn searching_shows_only_the_lines_with_the_text_counts_them_and_clearing_brings_the_rest_back() {
+    let (_, mut harness) = log_with(vec![
+        entry(LogKind::Stdout, "Conectando ao servidor"),
+        entry(LogKind::Stdout, "tudo certo"),
+        entry(LogKind::Stderr, "falha no SERVIDOR"),
+    ]);
+    harness.get_by_label_contains("3 linhas");
+
+    type_in_search(&mut harness, "servidor");
+    harness.get_by_label_contains("Conectando ao servidor");
+    harness.get_by_label_contains("falha no SERVIDOR");
+    assert!(
+        harness.query_by_label_contains("tudo certo").is_none(),
+        "the other line is hidden"
+    );
+    harness.get_by_label_contains("2 de 3 linhas");
+
+    harness.get_by_label(log_text::t(log_text::Text::ClearSearch)).click();
+    harness.run_steps(3);
+    harness.get_by_label_contains("tudo certo");
+    harness.get_by_label_contains("3 linhas");
+}
+
+#[test]
+fn a_search_with_no_match_says_so_and_a_line_that_arrives_later_is_found() {
+    let (execution, mut harness) = log_with(vec![entry(LogKind::Stdout, "iniciando")]);
+    type_in_search(&mut harness, "upload");
+    harness.get_by_label_contains("Nenhuma linha contém “upload”.");
+    harness.get_by_label_contains("0 de 1 linhas");
+
+    deliver(
+        &mut harness,
+        &execution.id,
+        vec![entry(LogKind::Stdout, "upload concluído")],
+    );
+    harness.get_by_label_contains("upload concluído");
+    assert!(harness.query_by_label_contains("Nenhuma linha contém").is_none());
+    harness.get_by_label_contains("1 de 2 linhas");
+}
+
+#[test]
+fn ctrl_f_goes_to_the_search_box_and_escape_clears_it() {
+    let (_, mut harness) = log_with(vec![entry(LogKind::Stdout, "a"), entry(LogKind::Stdout, "b")]);
+    assert!(!search_box(&harness).accesskit_node().is_focused());
+
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::F);
+    harness.run_steps(3);
+    assert!(
+        search_box(&harness).accesskit_node().is_focused(),
+        "Ctrl+F focuses the search box"
+    );
+
+    search_box(&harness).type_text("b");
+    harness.run_steps(3);
+    assert!(harness.query_by_label_contains("1 de 2 linhas").is_some());
+
+    harness.key_press(Key::Escape);
+    harness.run_steps(3);
+    assert!(
+        harness.query_by_label_contains("2 linhas").is_some(),
+        "Escape clears the search"
+    );
+    assert!(!search_box(&harness).accesskit_node().is_focused());
+}
+
+#[test]
+fn reading_above_the_end_pauses_following_and_the_button_counts_new_lines_and_goes_back() {
+    let lines = (0..400)
+        .map(|n| entry(LogKind::Stdout, &format!("linha {n}")))
+        .collect();
+    let (execution, mut harness) = log_with(lines);
+    let go_to_end = log_text::t(log_text::Text::GoToEnd);
+    harness.get_by_label_contains("linha 399");
+    assert!(
+        harness.query_by_label_contains(go_to_end).is_none(),
+        "at the end, nothing to go back to"
+    );
+
+    // The user reads above: scrolls up with the pointer over the log.
+    harness.hover_at(egui::pos2(500.0, 400.0));
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, 600.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: Modifiers::NONE,
+    });
+    harness.run_steps(5);
+    assert!(
+        harness.query_by_label_contains(go_to_end).is_some(),
+        "scrolling up shows the way back"
+    );
+
+    // Lines that come now are not followed: they are counted.
+    deliver(
+        &mut harness,
+        &execution.id,
+        vec![entry(LogKind::Stdout, "nova 1"), entry(LogKind::Stdout, "nova 2")],
+    );
+    harness.get_by_label(&format!("{go_to_end} (2 novas)")).click();
+    harness.run_steps(5);
+    harness.get_by_label_contains("nova 2");
+    assert!(
+        harness.query_by_label_contains(go_to_end).is_none(),
+        "back at the end, following again"
+    );
+
+    // And following goes on: a line that arrives is on screen.
+    deliver(&mut harness, &execution.id, vec![entry(LogKind::Stdout, "nova 3")]);
+    harness.get_by_label_contains("nova 3");
+}
+
+#[test]
+fn ctrl_home_and_ctrl_end_scroll_the_log_to_its_ends() {
+    let lines = (0..400)
+        .map(|n| entry(LogKind::Stdout, &format!("linha {n}")))
+        .collect();
+    let (_, mut harness) = log_with(lines);
+    let go_to_end = log_text::t(log_text::Text::GoToEnd);
+    harness.get_by_label_contains("linha 399");
+
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::Home);
+    harness.run_steps(5);
+    harness.get_by_label_contains("linha 0");
+    assert!(
+        harness.query_by_label_contains(go_to_end).is_some(),
+        "at the start the end is far away"
+    );
+
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::End);
+    harness.run_steps(5);
+    harness.get_by_label_contains("linha 399");
+    assert!(harness.query_by_label_contains(go_to_end).is_none(), "back at the end");
+
+    // While typing in the search box the keys belong to the box: they move its cursor, not the log.
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::F);
+    harness.run_steps(3);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::Home);
+    harness.run_steps(5);
+    harness.get_by_label_contains("linha 399");
 }
