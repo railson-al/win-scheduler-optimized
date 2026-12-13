@@ -1,5 +1,7 @@
 # ScriptRunner
 
+> **English summary.** ScriptRunner is a script scheduler for Windows written in Rust. It registers, schedules, runs and monitors scripts (`.py`, `.bat`, `.cmd`, `.ps1`, `.exe`) with history and logs, without relying on Task Scheduler. A daemon, run in a console or as a Windows service, stores data in SQLite; a CLI and an egui desktop GUI talk to it over local IPC. The GUI has automated interface tests that run on Linux and in CI, and the Windows-specific parts are checked by Windows CI and a manual checklist. MIT licensed. The detailed docs below are in Portuguese.
+
 Agendador de scripts para Windows escrito em Rust: cadastra, agenda, executa e monitora
 scripts (`.py`, `.bat`, `.cmd`, `.ps1`, `.exe`) com histórico e logs, sem depender do
 Task Scheduler.
