@@ -17,14 +17,18 @@
 #Requires -Version 5.1
 [CmdletBinding()]
 param(
-    [string]$OutDir = (Join-Path $PSScriptRoot '..\dist'),
+    [string]$OutDir,
     [switch]$NoBuild
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+# $PSScriptRoot is empty inside param() defaults on Windows PowerShell 5.1, so the folders are
+# resolved here. $MyInvocation is a fallback for hosts that leave it empty here too.
+$scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+$root = (Resolve-Path (Join-Path $scriptDir '..')).Path
+if (-not $OutDir) { $OutDir = Join-Path $root 'dist' }
 
 # Le a versao do [workspace.package] em Cargo.toml (primeira linha 'version = "..."').
 $versao = $null
@@ -71,9 +75,9 @@ foreach ($binario in @('scriptrunner.exe', 'scriptrunner-gui.exe')) {
 }
 
 $extras = @(
-    (Join-Path $PSScriptRoot 'install.ps1'),
-    (Join-Path $PSScriptRoot 'uninstall.ps1'),
-    (Join-Path $PSScriptRoot 'README-INSTALL.txt'),
+    (Join-Path $scriptDir 'install.ps1'),
+    (Join-Path $scriptDir 'uninstall.ps1'),
+    (Join-Path $scriptDir 'README-INSTALL.txt'),
     (Join-Path $root 'LICENSE')
 )
 foreach ($arquivo in $extras) {
