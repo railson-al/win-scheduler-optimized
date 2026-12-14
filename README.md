@@ -1,6 +1,6 @@
 # ScriptRunner
 
-> **English summary.** ScriptRunner is a script scheduler for Windows written in Rust. It registers, schedules, runs and monitors scripts (`.py`, `.bat`, `.cmd`, `.ps1`, `.exe`) with history and logs, without relying on Task Scheduler. A daemon, run in a console or as a Windows service, stores data in SQLite; a CLI and an egui desktop GUI talk to it over local IPC. The GUI has automated interface tests that run on Linux and in CI, and the Windows-specific parts are checked by Windows CI and a manual checklist. MIT licensed. The detailed docs below are in Portuguese.
+> **English summary.** ScriptRunner is a script scheduler for Windows written in Rust. It registers, schedules, runs and monitors scripts (`.py`, `.bat`, `.cmd`, `.ps1`, `.exe`) with history and logs, without relying on Task Scheduler. A daemon, run in a console or as a Windows service, stores data in SQLite; a CLI and an egui desktop GUI talk to it over local IPC. The GUI has automated interface tests that run on Linux and in CI, and the Windows-specific parts are checked by Windows CI and a manual checklist. MIT licensed. Release zips (`ScriptRunner-<version>-x64.zip`, published when a `v*` tag is pushed) include `install.ps1` and `uninstall.ps1` for servers without Rust. The detailed docs below are in Portuguese.
 
 Agendador de scripts para Windows escrito em Rust: cadastra, agenda, executa e monitora
 scripts (`.py`, `.bat`, `.cmd`, `.ps1`, `.exe`) com histórico e logs, sem depender do
@@ -56,6 +56,32 @@ deste README usam o release. O alvo `make service-reinstall` usa o debug.
 Compilar não exige o serviço rodando. O serviço (ou o `daemon` em modo console) só é necessário para **usar** a
 CLI e a GUI, que são clientes dele.
 
+## Instalar num servidor (pacote pronto, sem Rust)
+
+Para uma máquina que não compila nada, use o pacote pronto `ScriptRunner-<versão>-x64.zip`. Ele sai na página
+de *Releases* do GitHub: cada tag `vX.Y.Z` enviada ao repositório dispara o workflow `release.yml`, que gera o zip
+e o `.sha256`, testa a instalação e publica tudo no Release. Também dá para gerar o zip numa máquina de build com
+`.\installer\package.ps1` ou `make package` (no Windows).
+
+Depois de baixar e descompactar, num terminal **elevado**:
+
+```powershell
+cd "C:\Temp\ScriptRunner-<versão>-x64"
+Get-ChildItem | Unblock-File
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -DataDir D:\scriptrunner\dados   # pasta de dados própria
+```
+
+- **O que fica onde.** Os executáveis `scriptrunner.exe` e `scriptrunner-gui.exe` vão para
+  `%ProgramFiles%\ScriptRunner`, e o serviço `ScriptRunner` aponta para essa cópia. Os dados ficam em
+  `%ProgramData%\ScriptRunner` (ou na pasta passada em `-DataDir`). Um atalho *ScriptRunner* no Menu Iniciar abre
+  a GUI.
+- **Atualizar.** Descompacte o pacote novo e execute o `install.ps1` dele. O instalador remove o serviço anterior,
+  instala o novo e o inicia; os dados são mantidos.
+- **Desinstalar.** Num terminal elevado, `powershell -ExecutionPolicy Bypass -File .\uninstall.ps1` para e remove o
+  serviço e os executáveis, mantendo os dados. Com `-PurgeData` a pasta de dados também é apagada, depois de
+  digitar `SIM`; `-Force` pula a confirmação.
+
 ## Instalar numa máquina nova (`win-installer.bat`)
 
 Com os pré-requisitos acima (Rust e Build Tools) e o repositório clonado, o `win-installer.bat` faz tudo para o
@@ -67,17 +93,19 @@ cd win-scheduler-optimized
 .\win-installer.bat
 ```
 
-Ele confere se está elevado e se o `cargo` existe, compila o release (`scriptrunner` e `scriptrunner-gui`),
-remove uma instalação anterior do serviço se houver (os dados são mantidos), instala o serviço `ScriptRunner`,
-o inicia e mostra o estado. Para **atualizar** depois de um `git pull`, execute-o de novo.
+Ele confere se está elevado e se o `cargo` existe, compila o release e chama o `installer\install.ps1`, que copia
+`scriptrunner.exe` e `scriptrunner-gui.exe` para `%ProgramFiles%\ScriptRunner`, remove uma instalação anterior do
+serviço se houver (os dados são mantidos), instala e inicia o serviço `ScriptRunner`, cria o atalho no Menu Iniciar
+e mostra o estado. Para **atualizar** depois de um `git pull`, execute-o de novo. Sem Rust instalado, use o pacote
+pronto da seção anterior.
 
-- Argumentos são repassados ao `service install`, por exemplo `.\win-installer.bat --data-dir D:\scriptrunner\dados`.
+- Argumentos são repassados ao `install.ps1`, por exemplo `.\win-installer.bat -DataDir D:\scriptrunner\dados`.
 - `set NO_PAUSE=1` antes de executar dispensa a espera de uma tecla no final (para automação).
-- Depois da instalação, abra a GUI com `.\target\release\scriptrunner-gui.exe` (pede elevação) ou use a CLI em
-  um terminal elevado, como em *Usar a CLI*.
-- O `service install` copia só o `scriptrunner.exe` para `%ProgramFiles%\ScriptRunner`, então o serviço continua
-  de pé mesmo que `target\` seja apagado. A GUI não é copiada: ela roda de onde foi compilada. Um instalador
-  completo fica para a fase 4.
+- Depois da instalação, abra a GUI pelo Menu Iniciar (*ScriptRunner*) ou por
+  `%ProgramFiles%\ScriptRunner\scriptrunner-gui.exe` (pede elevação), ou use a CLI em um terminal elevado, como
+  em *Usar a CLI*.
+- Os executáveis são copiados para `%ProgramFiles%\ScriptRunner`, então o serviço continua de pé mesmo que
+  `target\` seja apagado. A GUI vai junto com a CLI.
 
 ## Usar a CLI
 
@@ -171,9 +199,10 @@ O caminho fica gravado no serviço.
   zero depois de um dia sem falhas. O início é automático (sem atraso, para ocupar o nome do pipe antes
   de qualquer outro processo), e ao desligar a máquina o serviço tem 30 s de pré-desligamento para
   parar os scripts.
-- **Onde fica o executável.** `service install` copia o `.exe` para `%ProgramFiles%\ScriptRunner` e registra
+- **Onde fica o executável.** `service install` copia o `scriptrunner.exe` para `%ProgramFiles%\ScriptRunner` e registra
   essa cópia, porque o serviço roda como SYSTEM e uma pasta gravável por usuário comum (Downloads,
-  `target\`) permitiria trocar o programa. `service uninstall` remove a cópia.
+  `target\`) permitiria trocar o programa. Se o `scriptrunner-gui.exe` estiver na mesma pasta, ele também é copiado.
+  `service uninstall` remove as duas cópias.
 - **Pasta de dados pré-existente.** Qualquer usuário pode criar pastas em `%ProgramData%`. Por isso o
   `install` e cada partida do serviço **recusam** uma pasta de dados que já exista e não pertença a SYSTEM
   ou Administradores (ou que seja um link, ou contenha arquivos de outro dono), em vez de tentar "consertar".

@@ -146,6 +146,12 @@ jobs:
           Run service install | Out-Null
           Assert-Contains (Run service status) 'stopped'
 
+          # The installed binary must be in Program Files. Only the service is built in this job, so the GUI
+          # is not checked here.
+          if (-not (Test-Path "$env:ProgramFiles\ScriptRunner\scriptrunner.exe")) {
+            throw "$env:ProgramFiles\ScriptRunner\scriptrunner.exe does not exist after install"
+          }
+
           # 2. start, then the service must be running
           Run service start | Out-Null
           Assert-Contains (Run service status) 'running'

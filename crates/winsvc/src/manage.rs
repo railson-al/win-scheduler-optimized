@@ -60,6 +60,9 @@ const ADMINISTRATORS_SID: &str = "S-1-5-32-544";
 /// writable only by administrators, which a build or download folder is not.
 const INSTALL_DIR_NAME: &str = "ScriptRunner";
 const INSTALLED_EXE_NAME: &str = "scriptrunner.exe";
+/// The GUI is copied next to the service executable when it sits beside the source one, so a
+/// release package installs both and `target\` (or the unpacked zip) can be deleted afterwards.
+const GUI_EXE_NAME: &str = "scriptrunner-gui.exe";
 
 /// A protected DACL (`P`, no inherited entries) that SYSTEM and Administrators
 /// own completely, inherited by everything created inside (`OICI`).
@@ -203,12 +206,24 @@ fn install_binary(source: &Path) -> Result<PathBuf> {
     let dir = base.join(INSTALL_DIR_NAME);
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
     let target = dir.join(INSTALLED_EXE_NAME);
-    // Running the installed copy itself (e.g. to reinstall) needs no copy.
-    if std::fs::canonicalize(source).ok() != std::fs::canonicalize(&target).ok() {
-        std::fs::copy(source, &target)
-            .with_context(|| format!("copying {} to {}", source.display(), target.display()))?;
+    copy_unless_same(source, &target)?;
+    // The GUI is optional: a build of the service alone has none. When present, it is copied
+    // too, and a failure here fails the install rather than leaving an outdated GUI behind.
+    if let Some(gui) = source.parent().map(|parent| parent.join(GUI_EXE_NAME))
+        && gui.is_file()
+    {
+        copy_unless_same(&gui, &dir.join(GUI_EXE_NAME))?;
     }
     Ok(target)
+}
+
+/// Running the installed copy itself (e.g. to reinstall) needs no copy.
+fn copy_unless_same(source: &Path, target: &Path) -> Result<()> {
+    if std::fs::canonicalize(source).ok() != std::fs::canonicalize(target).ok() {
+        std::fs::copy(source, target)
+            .with_context(|| format!("copying {} to {}", source.display(), target.display()))?;
+    }
+    Ok(())
 }
 
 /// Best effort: the service is already gone, and a leftover file does no harm.
@@ -218,6 +233,7 @@ fn remove_binary() {
     };
     let dir = PathBuf::from(base).join(INSTALL_DIR_NAME);
     let _ = std::fs::remove_file(dir.join(INSTALLED_EXE_NAME));
+    let _ = std::fs::remove_file(dir.join(GUI_EXE_NAME));
     let _ = std::fs::remove_dir(&dir);
 }
 
