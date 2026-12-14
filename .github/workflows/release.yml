@@ -1,0 +1,204 @@
+name: Release
+
+# Builds the installer package on every version tag (and on demand), installs it on a clean Windows runner,
+# and publishes the package to a GitHub release when the tag is a version tag.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    name: package
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # rustup reads the channel, components and profile from rust-toolchain.toml
+      # and installs them on first use.
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2.9.3
+
+      # package.ps1 builds the release binaries and writes the zip and its .sha256 into dist.
+      - name: Build the package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./installer/package.ps1 -OutDir dist
+          if ($LASTEXITCODE -ne 0) { throw "package.ps1 failed with exit code $LASTEXITCODE" }
+
+      # Only the GUI asks for elevation (requireAdministrator in its manifest), as in ci.yml. The manifest is
+      # plain XML text inside the .exe, so a byte search is enough.
+      - name: The GUI asks for elevation, the service does not
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          # The manifest is XML text, normally UTF-8; UTF-16 is searched too so that a manifest in another
+          # encoding is not mistaken for a missing one.
+          function Has-Manifest([string]$path) {
+            $bytes = [System.IO.File]::ReadAllBytes($path)
+            foreach ($encoding in @([System.Text.Encoding]::ASCII, [System.Text.Encoding]::Unicode)) {
+              if ($encoding.GetString($bytes).Contains('requireAdministrator')) { return $true }
+            }
+            return $false
+          }
+
+          $gui = 'target\release\scriptrunner-gui.exe'
+          if (-not (Test-Path $gui)) { throw "$gui was not built" }
+          if (-not (Has-Manifest $gui)) {
+            throw "$gui does not embed requireAdministrator in its manifest"
+          }
+          Write-Host "$gui asks for elevation"
+
+          $service = 'target\release\scriptrunner.exe'
+          if (-not (Test-Path $service)) { throw "$service was not built" }
+          if (Has-Manifest $service) {
+            throw "$service asks for elevation, and only scriptrunner-gui.exe should"
+          }
+          Write-Host "$service does not ask for elevation"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scriptrunner-package
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+
+  smoke:
+    name: smoke (installed package)
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: scriptrunner-package
+          path: pkg
+
+      # Cleanup runs even when earlier steps fail. Uninstall may fail if the package was never installed.
+      - name: Install the package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          # The zip holds the package at its root: install.ps1 installs the service from the folder it sits in.
+          $zips = @(Get-ChildItem pkg -Filter *.zip)
+          if ($zips.Count -ne 1) { throw "expected one zip in pkg, found $($zips.Count)" }
+          Remove-Item -Recurse -Force C:\sr-pkg -ErrorAction SilentlyContinue
+          Expand-Archive -Path $zips[0].FullName -DestinationPath C:\sr-pkg -Force
+
+          powershell -ExecutionPolicy Bypass -File C:\sr-pkg\install.ps1
+          if ($LASTEXITCODE -ne 0) { throw "install.ps1 failed with exit code $LASTEXITCODE" }
+
+          $programs = "$env:ProgramFiles\ScriptRunner"
+          foreach ($file in @('scriptrunner.exe', 'scriptrunner-gui.exe')) {
+            if (-not (Test-Path (Join-Path $programs $file))) {
+              throw "$file was not installed to $programs"
+            }
+          }
+          $shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\ScriptRunner.lnk"
+          if (-not (Test-Path $shortcut)) { throw "Start Menu shortcut $shortcut was not created" }
+          Write-Host "Installed to $programs with a Start Menu shortcut"
+
+      # Uses the installed service executable. PowerShell does not stop on native command failures, so every
+      # call goes through Run: it echoes the output and throws on a non-zero exit code.
+      - name: Exercise the installed service
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "$env:ProgramFiles\ScriptRunner\scriptrunner.exe"
+
+          function Run {
+            $out = & $exe @args | Out-String
+            Write-Host $out
+            if ($LASTEXITCODE -ne 0) {
+              throw "scriptrunner $($args -join ' ') failed with exit code $LASTEXITCODE"
+            }
+            return $out
+          }
+
+          function Assert-Contains([string]$text, [string]$needle) {
+            if (-not $text.Contains($needle)) {
+              throw "expected output to contain '$needle' but got: $text"
+            }
+          }
+
+          # The service must be running after the installer ran.
+          Assert-Contains (Run service status) 'running'
+
+          # Add and run a script through the running service.
+          New-Item -ItemType Directory -Force -Path C:\sr-ci | Out-Null
+          Set-Content -Path C:\sr-ci\hello.bat -Encoding ascii -Value @('@echo off', 'echo hello-from-pkg')
+          Run add Hello C:\sr-ci\hello.bat | Out-Null
+          Assert-Contains (Run run Hello) 'hello-from-pkg'
+
+      - name: Uninstall and check that nothing is left
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          powershell -ExecutionPolicy Bypass -File C:\sr-pkg\uninstall.ps1 -PurgeData -Force
+          if ($LASTEXITCODE -ne 0) { throw "uninstall.ps1 failed with exit code $LASTEXITCODE" }
+
+          foreach ($leftover in @("$env:ProgramFiles\ScriptRunner", "$env:ProgramData\ScriptRunner")) {
+            if (Test-Path $leftover) { throw "$leftover still exists after uninstall -PurgeData" }
+          }
+
+          # The extracted copy of scriptrunner.exe still runs; the service must be gone.
+          $status = & C:\sr-pkg\scriptrunner.exe service status | Out-String
+          Write-Host $status
+          if (-not $status.Contains('not installed')) {
+            throw "expected the service to be 'not installed' after uninstall but got: $status"
+          }
+
+      # Cleanup runs even when earlier steps fail. Uninstall may fail if the package was never installed.
+      - name: Remove the service and test files
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path C:\sr-pkg\uninstall.ps1) {
+            try {
+              powershell -ExecutionPolicy Bypass -File C:\sr-pkg\uninstall.ps1 -PurgeData -Force
+            } catch {
+              Write-Host "uninstall skipped: $_"
+            }
+          }
+          Remove-Item -Recurse -Force C:\sr-ci -ErrorAction SilentlyContinue
+
+  publish:
+    name: publish release
+    needs: smoke
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: scriptrunner-package
+          path: pkg
+
+      # No checkout: gh needs the repository named explicitly.
+      - name: Create the GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" pkg/* --title "$GITHUB_REF_NAME" --generate-notes

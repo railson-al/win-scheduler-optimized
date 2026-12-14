@@ -16,7 +16,7 @@ ifeq ($(OS),Windows_NT)
   SR_EXE  := target\debug\scriptrunner.exe
   RM_DEV   = if exist "$(DEV_DIR)" rmdir /s /q "$(DEV_DIR)"
   NOP      = rem
-  .PHONY: service-install service-uninstall service-start service-stop service-status service-reinstall
+  .PHONY: service-install service-uninstall service-start service-stop service-status service-reinstall package
 else
   WINDOWS :=
   # Precisa ser CURTA: o caminho do socket Unix (<dir>/ipc/...) tem limite de ~108 bytes.
@@ -71,6 +71,7 @@ Só no Windows (terminal elevado):
   service-start      Inicia o serviço
   service-stop       Para o serviço
   service-status     Mostra o estado do serviço
+  package            Gera dist\ScriptRunner-<versão>-x64.zip (installer\package.ps1)
 endef
 
 help:
@@ -160,6 +161,10 @@ service-status:
 	$(SR_EXE) service status
 
 # O "-" na frente do uninstall ignora o erro de quando o serviço ainda não existe. Os dados são mantidos.
+# Pacote de instalação para servidores sem Rust (o mesmo que o workflow de release gera).
+package:
+	powershell -NoProfile -ExecutionPolicy Bypass -File installer\package.ps1
+
 service-reinstall:
 	$(CARGO) build -p scriptrunner-service -p scriptrunner-gui
 	-$(SR_EXE) service uninstall

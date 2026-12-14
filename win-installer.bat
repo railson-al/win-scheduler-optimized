@@ -1,16 +1,23 @@
 @echo off
 rem ============================================================================
-rem  ScriptRunner - instalador para Windows.
+rem  ScriptRunner - instalador para Windows (quem tem Rust compila aqui).
 rem
-rem  Compila o release, instala o servico "ScriptRunner" e o inicia. Pode ser
-rem  executado de novo a qualquer momento para atualizar: o servico antigo e
-rem  removido e o novo instalado, e os dados (banco e logs) sao mantidos.
+rem  Compila o release e instala o ScriptRunner: copia scriptrunner.exe e
+rem  scriptrunner-gui.exe para %ProgramFiles%\ScriptRunner, instala e inicia o
+rem  servico "ScriptRunner" e cria o atalho "ScriptRunner" no Menu Iniciar. Pode
+rem  ser executado de novo a qualquer momento para atualizar: o servico antigo
+rem  e removido e o novo instalado, e os dados (banco e logs) sao mantidos.
 rem
 rem  Requisitos: Rust (rustup) e Visual Studio Build Tools com a carga
 rem  "Desktop development with C++". Execute como administrador.
 rem
-rem  Argumentos opcionais sao repassados a "service install", por exemplo:
-rem      win-installer.bat --data-dir D:\scriptrunner\dados
+rem  Para servidores SEM Rust, o caminho recomendado e o pacote pronto
+rem  (ScriptRunner-<versao>-x64.zip, das Releases do GitHub): descompacte e
+rem  execute install.ps1 como administrador. Veja a secao "Instalar num servidor"
+rem  do README.
+rem
+rem  Argumentos opcionais sao repassados ao install.ps1, por exemplo:
+rem      win-installer.bat -DataDir D:\scriptrunner\dados
 rem
 rem  Defina NO_PAUSE=1 para nao esperar uma tecla no final (uso em automacao).
 rem
@@ -32,8 +39,8 @@ if not defined NO_PAUSE pause
 exit /b %RC%
 
 :run
-set "SR=%~dp0target\release\scriptrunner.exe"
-set "GUI=%~dp0target\release\scriptrunner-gui.exe"
+set "RELEASE=%~dp0target\release"
+set "PKG=%~dp0target\release\pkg"
 
 echo.
 echo === ScriptRunner: instalador ===
@@ -56,7 +63,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo [1/4] Compilando o release. A primeira vez demora alguns minutos.
+echo [1/2] Compilando o release. A primeira vez demora alguns minutos.
 cargo build --release -p scriptrunner-service -p scriptrunner-gui
 if errorlevel 1 (
     echo.
@@ -65,37 +72,45 @@ if errorlevel 1 (
 )
 
 echo.
-echo [2/4] Removendo uma instalacao anterior, se houver. Os dados sao mantidos.
-rem Falha quando o servico ainda nao existe, e isso e esperado: a saida e descartada.
-"%SR%" service uninstall >nul 2>&1
-
-echo.
-echo [3/4] Instalando o servico.
-"%SR%" service install %*
+echo [2/2] Montando o pacote e instalando. Os dados sao mantidos.
+rem Pasta de staging: install.ps1 instala os .exe que estao ao lado dele.
+if exist "%PKG%" rmdir /s /q "%PKG%"
+mkdir "%PKG%"
+copy /y "%RELEASE%\scriptrunner.exe" "%PKG%\" >nul
 if errorlevel 1 (
     echo.
-    echo [ERRO] Nao foi possivel instalar o servico.
+    echo [ERRO] Nao foi possivel copiar scriptrunner.exe para o pacote.
+    exit /b 1
+)
+copy /y "%RELEASE%\scriptrunner-gui.exe" "%PKG%\" >nul
+if errorlevel 1 (
+    echo.
+    echo [ERRO] Nao foi possivel copiar scriptrunner-gui.exe para o pacote.
+    exit /b 1
+)
+copy /y "%~dp0installer\install.ps1" "%PKG%\" >nul
+if errorlevel 1 (
+    echo.
+    echo [ERRO] Nao foi possivel copiar installer\install.ps1 para o pacote.
     exit /b 1
 )
 
-echo.
-echo [4/4] Iniciando o servico.
-"%SR%" service start
+powershell -NoProfile -ExecutionPolicy Bypass -File "%PKG%\install.ps1" %*
 if errorlevel 1 (
     echo.
-    echo [ERRO] Nao foi possivel iniciar o servico.
+    echo [ERRO] A instalacao falhou. Veja a mensagem acima.
     exit /b 1
 )
-"%SR%" service status
 
 echo.
 echo Pronto. O servico ScriptRunner esta rodando e sobe junto com o Windows.
 echo.
-echo   Interface grafica ^(abre pedindo elevacao^):
-echo     "%GUI%"
+echo   Interface grafica: Menu Iniciar ^> ScriptRunner, ou
+echo     "%ProgramFiles%\ScriptRunner\scriptrunner-gui.exe"
+echo     (pede elevacao ao abrir).
 echo.
 echo   Linha de comando ^(terminal como administrador^):
-echo     "%SR%" list
+echo     "%ProgramFiles%\ScriptRunner\scriptrunner.exe" list
 echo.
 echo   Para atualizar depois de um "git pull", execute este arquivo de novo.
 exit /b 0

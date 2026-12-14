@@ -2,3 +2,5 @@
 # .bat com LF puro pode quebrar rotulos e goto no cmd.exe.
 *.bat text eol=crlf
 *.cmd text eol=crlf
+# Scripts do PowerShell: CRLF, como o resto do ecossistema Windows.
+*.ps1 text eol=crlf
