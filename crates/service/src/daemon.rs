@@ -22,7 +22,7 @@ use crate::ipc_server;
 /// started, so a caller can report "running" only when it is true. Failing to
 /// bind (another daemon owns the endpoint) is an error *before* `ready`.
 pub async fn run(data_dir: &Path, shutdown: CancellationToken, ready: impl FnOnce()) -> Result<()> {
-    let storage = Storage::open(&data_dir.join("win-scheduler-optimized.db"))
+    let storage = Storage::open(&data_dir.join(win_scheduler_optimized_core::upgrade::DATABASE))
         .with_context(|| format!("opening database in {}", data_dir.display()))?;
     let engine = Engine::new(storage, data_dir.to_path_buf())?;
 

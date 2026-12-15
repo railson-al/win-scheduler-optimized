@@ -12,12 +12,13 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
 use win_scheduler_optimized_core::SERVICE_NAME;
+use win_scheduler_optimized_core::upgrade::{self, LEGACY_EXECUTABLES, LEGACY_NAME, Migration};
 use windows_service::service::{
     Service, ServiceAccess, ServiceAction, ServiceActionType, ServiceErrorControl, ServiceFailureActions,
     ServiceFailureResetPeriod, ServiceInfo, ServiceStartType, ServiceState, ServiceType,
 };
 use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
-use windows_sys::Win32::Foundation::LocalFree;
+use windows_sys::Win32::Foundation::{CloseHandle, LocalFree};
 use windows_sys::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1, SE_FILE_OBJECT, SetNamedSecurityInfoW,
 };
@@ -31,6 +32,7 @@ use windows_sys::Win32::System::Services::{
     ChangeServiceConfig2W, CloseServiceHandle, OpenSCManagerW, OpenServiceW, SC_MANAGER_CONNECT, SERVICE_CHANGE_CONFIG,
     SERVICE_CONFIG_PRESHUTDOWN_INFO, SERVICE_PRESHUTDOWN_INFO,
 };
+use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
 
 const DISPLAY_NAME: &str = "WinSchedulerOptimized";
 const DESCRIPTION: &str = "Schedules and runs scripts (.py, .bat, .cmd, .ps1, .exe) and keeps their history and logs.";
@@ -42,6 +44,8 @@ const SERVICE_DOES_NOT_EXIST: i32 = 1060;
 const SERVICE_ALREADY_RUNNING: i32 = 1056;
 const SERVICE_NOT_ACTIVE: i32 = 1062;
 const SERVICE_EXISTS: i32 = 1073;
+/// `ERROR_SHARING_VIOLATION`: what opening a running executable for writing gives.
+const SHARING_VIOLATION: i32 = 32;
 
 /// How long Windows waits for the service to wind down at a machine shutdown
 /// (running scripts are stopped, the database is closed) before it kills it.
@@ -185,13 +189,199 @@ pub fn uninstall() -> Result<()> {
         &manager,
         ServiceAccess::QUERY_STATUS | ServiceAccess::STOP | ServiceAccess::DELETE,
     )?;
-    if state_of(&service)? != ServiceState::Stopped {
-        let _ = service.stop();
-        wait_for(&service, ServiceState::Stopped)?;
-    }
+    stop_and_wait_for_exit(&service)?;
     service.delete().map_err(explain).context("deleting the service")?;
     remove_binary();
     Ok(())
+}
+
+/// Installs or upgrades, and starts the service: what both installers run. It replaces an earlier
+/// installation, including one with the product's old name, and keeps its data.
+///
+/// The data directory is `explicit` if given, else the one the installed service already uses, else
+/// `default_dir`. Returns the directory in use. Safe to run again after a failure: the old-name service,
+/// which remembers where its data is, is removed only once the new one exists.
+pub fn setup(source_executable: &Path, explicit: Option<&Path>, default_dir: &Path) -> Result<PathBuf> {
+    // First the checks that can fail without having changed anything.
+    let manager = open_manager(ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE)?;
+    check_gui_is_closed()?;
+
+    let access =
+        ServiceAccess::QUERY_CONFIG | ServiceAccess::QUERY_STATUS | ServiceAccess::STOP | ServiceAccess::DELETE;
+    let current = open_if_installed(&manager, SERVICE_NAME, access)?;
+    let legacy = open_if_installed(&manager, LEGACY_NAME, access)?;
+    let current_dir = current.as_ref().map(registered_data_dir).transpose()?.flatten();
+    let legacy_default = default_legacy_data_dir();
+    let legacy_dir = match &legacy {
+        Some(service) => registered_data_dir(service)?.unwrap_or_else(|| legacy_default.clone()),
+        None => legacy_default.clone(),
+    };
+    let data_dir = if let Some(dir) = explicit {
+        dir.to_owned()
+    } else if let Some(dir) = current_dir {
+        dir
+    } else if !upgrade::same_dir(&legacy_dir, &legacy_default) {
+        // Chosen by the user back then, so it stays.
+        legacy_dir.clone()
+    } else {
+        default_dir.to_owned()
+    };
+
+    for service in [&current, &legacy].into_iter().flatten() {
+        stop_and_wait_for_exit(service)?;
+    }
+
+    // Data goes along only to the directory that replaces the old one: an explicit other directory, or a
+    // current installation with its own data, means the old data is not wanted there.
+    let takes_over = upgrade::same_dir(&legacy_dir, &data_dir) || (explicit.is_none() && current.is_none());
+    let migration = if takes_over {
+        if std::fs::symlink_metadata(&legacy_dir).is_ok_and(|meta| is_reparse_point(&meta)) {
+            bail!("{} is a link; refusing to migrate the data in it", legacy_dir.display());
+        }
+        upgrade::migrate_legacy_data(&legacy_dir, &data_dir)
+            .with_context(|| format!("migrating {} to {}", legacy_dir.display(), data_dir.display()))?
+    } else if legacy.is_some() && legacy_dir.exists() {
+        Migration::TargetExists
+    } else {
+        Migration::Nothing
+    };
+    match migration {
+        Migration::Nothing => {}
+        Migration::Done => println!("migrated the {LEGACY_NAME} data to {}", data_dir.display()),
+        Migration::TargetExists => eprintln!(
+            "warning: the {LEGACY_NAME} data was left in {} and is not used by this installation",
+            legacy_dir.display()
+        ),
+    }
+
+    if let Some(service) = current {
+        service
+            .delete()
+            .map_err(explain)
+            .context("deleting the previous service")?;
+        // The service is only gone once every handle to it is closed.
+        drop(service);
+    }
+    // From here on, only this message remembers a directory the user chose.
+    let resume = || {
+        format!(
+            "the service was not set up; run the installer again with the data directory {}",
+            data_dir.display()
+        )
+    };
+    install(source_executable, &data_dir).with_context(resume)?;
+    if let Some(service) = legacy {
+        service
+            .delete()
+            .map_err(explain)
+            .with_context(|| format!("deleting the {LEGACY_NAME} service"))?;
+    }
+    remove_legacy_files();
+    start()?;
+    Ok(data_dir)
+}
+
+fn open_if_installed(manager: &ServiceManager, name: &str, access: ServiceAccess) -> Result<Option<Service>> {
+    match manager.open_service(name, access) {
+        Ok(service) => Ok(Some(service)),
+        Err(windows_service::Error::Winapi(err)) if err.raw_os_error() == Some(SERVICE_DOES_NOT_EXIST) => Ok(None),
+        Err(err) => Err(explain(err)).with_context(|| format!("opening the {name} service")),
+    }
+}
+
+/// `executable_path` is the whole registered command line, arguments included.
+fn registered_data_dir(service: &Service) -> Result<Option<PathBuf>> {
+    let config = service
+        .query_config()
+        .map_err(explain)
+        .context("reading the service configuration")?;
+    Ok(upgrade::data_dir_in_command_line(
+        &config.executable_path.to_string_lossy(),
+    ))
+}
+
+fn default_legacy_data_dir() -> PathBuf {
+    std::env::var_os("ProgramData")
+        .map_or_else(|| PathBuf::from(r"C:\ProgramData"), PathBuf::from)
+        .join(LEGACY_NAME)
+}
+
+/// An open GUI locks its executable, so copying the new one would fail halfway through.
+fn check_gui_is_closed() -> Result<()> {
+    let gui = program_files()?.join(INSTALL_DIR_NAME).join(GUI_EXE_NAME);
+    match std::fs::OpenOptions::new().write(true).open(&gui) {
+        Err(err) if err.raw_os_error() == Some(SHARING_VIOLATION) => {
+            bail!("the {SERVICE_NAME} window is open; close it and try again")
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Best effort, like `remove_binary`: the old service is gone, and what stays behind is only clutter.
+fn remove_legacy_files() {
+    if let Ok(base) = program_files() {
+        let dir = base.join(LEGACY_NAME);
+        for name in LEGACY_EXECUTABLES {
+            let _ = std::fs::remove_file(dir.join(name));
+        }
+        let _ = std::fs::remove_dir(&dir);
+        if dir.exists() {
+            eprintln!(
+                "warning: {} could not be removed (in use?); delete it by hand",
+                dir.display()
+            );
+        }
+    }
+    if let Some(base) = std::env::var_os("ProgramData") {
+        let shortcut = format!(r"Microsoft\Windows\Start Menu\Programs\{LEGACY_NAME}.lnk");
+        let _ = std::fs::remove_file(PathBuf::from(base).join(shortcut));
+    }
+}
+
+/// Stops the service and waits for its process to end: it reports "stopped" slightly before it lets go of
+/// the database, the logs and its own executable.
+fn stop_and_wait_for_exit(service: &Service) -> Result<()> {
+    let status = service.query_status().map_err(explain)?;
+    if status.current_state == ServiceState::Stopped {
+        return Ok(());
+    }
+    let process = status.process_id.and_then(Process::open);
+    let _ = service.stop();
+    wait_for(service, ServiceState::Stopped)?;
+    if let Some(process) = process {
+        process.wait(WAIT_FOR_STATE);
+    }
+    Ok(())
+}
+
+/// A process handle that can only be waited on; closed on drop.
+struct Process(*mut c_void);
+
+impl Process {
+    fn open(id: u32) -> Option<Self> {
+        // SAFETY: plain call without pointers; a null result is handled.
+        let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, id) };
+        (!handle.is_null()).then_some(Self(handle))
+    }
+
+    fn wait(&self, timeout: Duration) {
+        // SAFETY: the handle is valid until drop.
+        unsafe { WaitForSingleObject(self.0, u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX)) };
+    }
+}
+
+impl Drop for Process {
+    fn drop(&mut self) {
+        // SAFETY: opened by `open`, checked there for null, and closed once, here.
+        unsafe { CloseHandle(self.0) };
+    }
+}
+
+fn program_files() -> Result<PathBuf> {
+    std::env::var_os("ProgramW6432")
+        .or_else(|| std::env::var_os("ProgramFiles"))
+        .map(PathBuf::from)
+        .context("%ProgramFiles% is not set")
 }
 
 /// Copies the running executable to `%ProgramFiles%\WinSchedulerOptimized` and returns the
@@ -199,11 +389,7 @@ pub fn uninstall() -> Result<()> {
 /// ordinary user can write to (Downloads, a build directory) would let them swap
 /// it for their own code, which the service then runs as SYSTEM.
 fn install_binary(source: &Path) -> Result<PathBuf> {
-    let base = std::env::var_os("ProgramW6432")
-        .or_else(|| std::env::var_os("ProgramFiles"))
-        .map(PathBuf::from)
-        .context("%ProgramFiles% is not set")?;
-    let dir = base.join(INSTALL_DIR_NAME);
+    let dir = program_files()?.join(INSTALL_DIR_NAME);
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
     let target = dir.join(INSTALLED_EXE_NAME);
     copy_unless_same(source, &target)?;
@@ -228,10 +414,10 @@ fn copy_unless_same(source: &Path, target: &Path) -> Result<()> {
 
 /// Best effort: the service is already gone, and a leftover file does no harm.
 fn remove_binary() {
-    let Some(base) = std::env::var_os("ProgramW6432").or_else(|| std::env::var_os("ProgramFiles")) else {
+    let Ok(base) = program_files() else {
         return;
     };
-    let dir = PathBuf::from(base).join(INSTALL_DIR_NAME);
+    let dir = base.join(INSTALL_DIR_NAME);
     let _ = std::fs::remove_file(dir.join(INSTALLED_EXE_NAME));
     let _ = std::fs::remove_file(dir.join(GUI_EXE_NAME));
     let _ = std::fs::remove_dir(&dir);

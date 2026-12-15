@@ -1,6 +1,6 @@
 # WinSchedulerOptimized
 
-> **English summary.** WinSchedulerOptimized is a script scheduler for Windows written in Rust. It registers, schedules, runs and monitors scripts (`.py`, `.bat`, `.cmd`, `.ps1`, `.exe`) with history and logs, without relying on Task Scheduler. A daemon, run in a console or as a Windows service, stores data in SQLite; a CLI and an egui desktop GUI talk to it over local IPC. The GUI has automated interface tests that run on Linux and in CI, and the Windows-specific parts are checked by Windows CI and a manual checklist. MIT licensed. Release zips (`WinSchedulerOptimized-<version>-x64.zip`, published when a `v*` tag is pushed) include `install.ps1` and `uninstall.ps1` for servers without Rust. The detailed docs below are in Portuguese.
+> **English summary.** WinSchedulerOptimized is a script scheduler for Windows written in Rust. It registers, schedules, runs and monitors scripts (`.py`, `.bat`, `.cmd`, `.ps1`, `.exe`) with history and logs, without relying on Task Scheduler. A daemon, run in a console or as a Windows service, stores data in SQLite; a CLI and an egui desktop GUI talk to it over local IPC. The GUI has automated interface tests that run on Linux and in CI, and the Windows-specific parts are checked by Windows CI and a manual checklist. MIT licensed. Each release has a setup executable (`WinSchedulerOptimized-<version>-x64-setup.exe`) and a zip with PowerShell scripts, for servers without Rust. The detailed docs below are in Portuguese.
 
 Agendador de scripts para Windows escrito em Rust: cadastra, agenda, executa e monitora
 scripts (`.py`, `.bat`, `.cmd`, `.ps1`, `.exe`) com histórico e logs, sem depender do
@@ -58,34 +58,38 @@ CLI e a GUI, que são clientes dele.
 
 ## Instalar num servidor (pacote pronto, sem Rust)
 
-Para uma máquina que não compila nada, use o pacote pronto `WinSchedulerOptimized-<versão>-x64.zip`. Ele sai na página
-de *Releases* do GitHub: cada tag `vX.Y.Z` enviada ao repositório dispara o workflow `release.yml`, que gera o zip
-e o `.sha256`, testa a instalação e publica tudo no Release. Também dá para gerar o zip numa máquina de build com
-`.\installer\package.ps1` ou `make package` (no Windows).
+Baixe o `WinSchedulerOptimized-<versão>-x64-setup.exe` na página de
+[Releases](https://github.com/railson-al/win-scheduler-optimized/releases) e execute-o. Ele pede elevação, instala e
+inicia o serviço e cria o atalho no Menu Iniciar. Não usa PowerShell. O executável não é assinado, então o SmartScreen
+pode avisar: *Mais informações* > *Executar assim mesmo*.
 
-Depois de baixar e descompactar, num terminal **elevado**:
+- **O que fica onde.** Os executáveis vão para `%ProgramFiles%\WinSchedulerOptimized`, e o serviço
+  `WinSchedulerOptimized` aponta para essa cópia. Os dados ficam em `%ProgramData%\WinSchedulerOptimized`.
+- **Outra pasta de dados.** Execute o setup com `/DATADIR="D:\dados"`.
+- **Sem janelas (automação).** `/VERYSILENT /SUPPRESSMSGBOXES /LOG="C:\setup.log"`. O código de saída é 0 se deu certo.
+- **Atualizar.** Feche a interface gráfica e execute o setup novo. Os dados e a pasta em uso são mantidos.
+- **Vindo do ScriptRunner (nome antigo).** Execute o setup normalmente: ele remove o serviço, os programas e o atalho
+  antigos e leva o banco e os logs. Uma pasta de dados escolhida na época continua no mesmo lugar. Scripts que chamam
+  `scriptrunner.exe` ou definem `SCRIPTRUNNER_DATA_DIR` precisam usar `win-scheduler-optimized.exe` e
+  `WIN_SCHEDULER_OPTIMIZED_DATA_DIR`.
+- **Desinstalar.** Em *Configurações > Aplicativos instalados*. Os dados são mantidos; apague a pasta de dados à mão
+  se não precisar mais deles.
+
+### Alternativa: zip com scripts
+
+O `WinSchedulerOptimized-<versão>-x64.zip` faz o mesmo por linha de comando, num terminal **elevado**:
 
 ```powershell
 cd "C:\Temp\WinSchedulerOptimized-<versão>-x64"
 Get-ChildItem | Unblock-File
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -DataDir D:\win-scheduler-optimized\dados   # pasta de dados própria
+powershell -ExecutionPolicy Bypass -File .\install.ps1                      # -DataDir D:\dados para outra pasta
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1                    # -PurgeData apaga também os dados
 ```
 
-- **O que fica onde.** Os executáveis `win-scheduler-optimized.exe` e `win-scheduler-optimized-gui.exe` vão para
-  `%ProgramFiles%\WinSchedulerOptimized`, e o serviço `WinSchedulerOptimized` aponta para essa cópia. Os dados ficam em
-  `%ProgramData%\WinSchedulerOptimized` (ou na pasta passada em `-DataDir`). Um atalho *WinSchedulerOptimized* no Menu Iniciar abre
-  a GUI.
-- **Atualizar.** Descompacte o pacote novo e execute o `install.ps1` dele. O instalador remove o serviço anterior,
-  instala o novo e o inicia; os dados são mantidos.
-- **Vindo do ScriptRunner (nome antigo).** O `install.ps1` troca a instalação antiga pela nova: para e remove o
-  serviço `ScriptRunner`, os programas e o atalho, e leva o banco e os logs. Uma pasta de dados escolhida com
-  `-DataDir` continua no mesmo lugar. Feche a GUI antiga antes. A migração só existe no `install.ps1` (e no
-  `win-installer.bat`, que o usa), não em `service install`. Scripts que chamam `scriptrunner.exe` ou definem
-  `SCRIPTRUNNER_DATA_DIR` precisam usar `win-scheduler-optimized.exe` e `WIN_SCHEDULER_OPTIMIZED_DATA_DIR`.
-- **Desinstalar.** Num terminal elevado, `powershell -ExecutionPolicy Bypass -File .\uninstall.ps1` para e remove o
-  serviço e os executáveis, mantendo os dados. Com `-PurgeData` a pasta de dados também é apagada, depois de
-  digitar `SIM`; `-Force` pula a confirmação.
+Desinstale do mesmo jeito que instalou: pelo Windows se usou o setup, pelo `uninstall.ps1` se usou o zip.
+
+Para publicar uma versão, veja [docs/RELEASE.md](docs/RELEASE.md). Para gerar os pacotes numa máquina de build, use
+`.\installer\package.ps1` ou `make package` (no Windows, com o Inno Setup 6 instalado).
 
 ## Instalar numa máquina nova (`win-installer.bat`)
 

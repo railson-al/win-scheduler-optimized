@@ -29,16 +29,16 @@ eframe = { version = "0.37.0", default-features = false, features = ["default_fo
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 # The editor's "choose a file" dialogs (3.6). It blocks, so the editor runs it on a thread of its own.
 rfd = "0.18.0"
-win-scheduler-optimized-core = { version = "0.1.0", path = "../core" }
-win-scheduler-optimized-ipc = { version = "0.1.0", path = "../ipc" }
+win-scheduler-optimized-core = { path = "../core" }
+win-scheduler-optimized-ipc = { path = "../ipc" }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "net", "io-util"] }
 
 [dev-dependencies]
 # The backend tests run against a real engine behind a real IPC server. The service (and, through
 # it, SQLite) is therefore a *test* dependency only: `cargo tree -p win-scheduler-optimized-gui -e normal,build`
 # must stay free of rusqlite.
-win-scheduler-optimized-service = { version = "0.1.0", path = "../service" }
-win-scheduler-optimized-storage = { version = "0.1.0", path = "../storage" }
+win-scheduler-optimized-service = { path = "../service" }
+win-scheduler-optimized-storage = { path = "../storage" }
 tempfile = "3.27.0"
 tokio-util = "0.7.20"
 # Interface tests (3.10). No `wgpu`/`snapshot` features: CI runners have no GPU, and these tests drive
