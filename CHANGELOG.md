@@ -5,6 +5,8 @@ lançadas ficam em `## Não lançado`. O processo está em [docs/RELEASE.md](doc
 
 ## Não lançado
 
+## 0.2.0
+
 - Novo instalador executável, `WinSchedulerOptimized-<versão>-x64-setup.exe`: instala e atualiza sem PowerShell nem
   mudança na política de execução, e aparece em *Aplicativos instalados* para desinstalar.
 - Atualizar mantém a pasta de dados que a instalação já usa. Antes, era preciso repetir `-DataDir` a cada
