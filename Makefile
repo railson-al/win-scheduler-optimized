@@ -1,4 +1,4 @@
-# ScriptRunner: atalhos para os comandos do dia a dia, no Linux e no Windows.
+# WinSchedulerOptimized: atalhos para os comandos do dia a dia, no Linux e no Windows.
 #
 # `make` sem argumentos lista os alvos. No Windows o make roda as receitas pelo cmd.exe (não exige sh,
 # awk nem Git Bash), então aqui só entram comandos que existem nos dois lados ou que são separados por
@@ -12,15 +12,15 @@ ifeq ($(OS),Windows_NT)
   SHELL := cmd.exe
   .SHELLFLAGS := /c
   # Mesma pasta de dados dos exemplos do README para o daemon em modo console.
-  DEV_DIR ?= C:\sr-teste\data
-  SR_EXE  := target\debug\scriptrunner.exe
+  DEV_DIR ?= C:\wso-teste\data
+  WSO_EXE  := target\debug\win-scheduler-optimized.exe
   RM_DEV   = if exist "$(DEV_DIR)" rmdir /s /q "$(DEV_DIR)"
   NOP      = rem
   .PHONY: service-install service-uninstall service-start service-stop service-status service-reinstall package
 else
   WINDOWS :=
   # Precisa ser CURTA: o caminho do socket Unix (<dir>/ipc/...) tem limite de ~108 bytes.
-  DEV_DIR ?= $(HOME)/.cache/sr-dev
+  DEV_DIR ?= $(HOME)/.cache/wso-dev
   RM_DEV   = rm -rf "$(DEV_DIR)"
   NOP      = :
   .PHONY: setup check-windows touch
@@ -30,10 +30,10 @@ else
   WIN_ENV    := CC_x86_64_pc_windows_gnu=true AR_x86_64_pc_windows_gnu=true
 endif
 
-export SCRIPTRUNNER_DATA_DIR := $(DEV_DIR)
+export WIN_SCHEDULER_OPTIMIZED_DATA_DIR := $(DEV_DIR)
 
 .DEFAULT_GOAL := help
-.PHONY: help build release test test-one fmt fmt-check clippy ci daemon sr gui dev-reset clean
+.PHONY: help build release test test-one fmt fmt-check clippy ci daemon wso gui dev-reset clean
 
 # A ajuda é feita só com funções do make ($(info)), para não depender de awk nem de sh.
 define HELP_COMMON
@@ -48,7 +48,7 @@ Alvos (qualquer sistema):
   clippy             Clippy com avisos como erro (como o CI)
   ci                 O que o CI confere (formatação, clippy, testes)
   daemon             Daemon em primeiro plano (Ctrl+C sai), dados em DEV_DIR
-  sr ARGS="..."      Comando da CLI contra o daemon (make sr ARGS="add Hello x.bat --every 1m")
+  wso ARGS="..."     Comando da CLI contra o daemon (make wso ARGS="add Hello x.bat --every 1m")
   gui                Abre a GUI (suba o daemon ou o serviço antes)
   dev-reset          Apaga a pasta de dados de desenvolvimento (DEV_DIR); pare o daemon antes
   clean              Apaga target/
@@ -71,7 +71,7 @@ Só no Windows (terminal elevado):
   service-start      Inicia o serviço
   service-stop       Para o serviço
   service-status     Mostra o estado do serviço
-  package            Gera dist\ScriptRunner-<versão>-x64.zip (installer\package.ps1)
+  package            Gera dist\WinSchedulerOptimized-<versão>-x64.zip (installer\package.ps1)
 endef
 
 help:
@@ -128,13 +128,13 @@ endif
 # O daemon cria a pasta de dados sozinho. No Windows ele exige terminal elevado e que o serviço
 # NÃO esteja instalado (o modo console não se mistura com o serviço).
 daemon:
-	$(CARGO) run -p scriptrunner-service --bin scriptrunner -- daemon
+	$(CARGO) run -p win-scheduler-optimized-service --bin win-scheduler-optimized -- daemon
 
-sr:
-	$(CARGO) run -q -p scriptrunner-service --bin scriptrunner -- $(ARGS)
+wso:
+	$(CARGO) run -q -p win-scheduler-optimized-service --bin win-scheduler-optimized -- $(ARGS)
 
 gui:
-	$(CARGO) run -p scriptrunner-gui --bin scriptrunner-gui
+	$(CARGO) run -p win-scheduler-optimized-gui --bin win-scheduler-optimized-gui
 
 dev-reset:
 	$(RM_DEV)
@@ -146,19 +146,19 @@ clean:
 
 ifeq ($(WINDOWS),1)
 service-install:
-	$(SR_EXE) service install
+	$(WSO_EXE) service install
 
 service-uninstall:
-	$(SR_EXE) service uninstall
+	$(WSO_EXE) service uninstall
 
 service-start:
-	$(SR_EXE) service start
+	$(WSO_EXE) service start
 
 service-stop:
-	$(SR_EXE) service stop
+	$(WSO_EXE) service stop
 
 service-status:
-	$(SR_EXE) service status
+	$(WSO_EXE) service status
 
 # O "-" na frente do uninstall ignora o erro de quando o serviço ainda não existe. Os dados são mantidos.
 # Pacote de instalação para servidores sem Rust (o mesmo que o workflow de release gera).
@@ -166,9 +166,9 @@ package:
 	powershell -NoProfile -ExecutionPolicy Bypass -File installer\package.ps1
 
 service-reinstall:
-	$(CARGO) build -p scriptrunner-service -p scriptrunner-gui
-	-$(SR_EXE) service uninstall
-	$(SR_EXE) service install
-	$(SR_EXE) service start
-	$(SR_EXE) service status
+	$(CARGO) build -p win-scheduler-optimized-service -p win-scheduler-optimized-gui
+	-$(WSO_EXE) service uninstall
+	$(WSO_EXE) service install
+	$(WSO_EXE) service start
+	$(WSO_EXE) service status
 endif

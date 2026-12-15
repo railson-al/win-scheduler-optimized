@@ -1,4 +1,4 @@
-//! IPC server: accepts connections from `scriptrunner-ipc` clients and maps
+//! IPC server: accepts connections from `win-scheduler-optimized-ipc` clients and maps
 //! each request onto the `Engine`.
 //!
 //! Per connection:
@@ -14,15 +14,6 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use scriptrunner_ipc::codec::{
-    CodecError, FrameReader, FrameWriter, frame_reader, frame_writer, read_frame, write_frame,
-};
-use scriptrunner_ipc::transport::{Listener, Stream};
-use scriptrunner_ipc::{
-    ClientFrame, ErrorBody, ErrorCode, Event as WireEvent, MIN_PROTOCOL_VERSION, Outcome, PROTOCOL_VERSION, Request,
-    Response, ServerFrame, StatusInfo,
-};
-use scriptrunner_storage::StorageError;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Semaphore, broadcast, mpsc};
@@ -30,6 +21,15 @@ use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, warn};
+use win_scheduler_optimized_ipc::codec::{
+    CodecError, FrameReader, FrameWriter, frame_reader, frame_writer, read_frame, write_frame,
+};
+use win_scheduler_optimized_ipc::transport::{Listener, Stream};
+use win_scheduler_optimized_ipc::{
+    ClientFrame, ErrorBody, ErrorCode, Event as WireEvent, MIN_PROTOCOL_VERSION, Outcome, PROTOCOL_VERSION, Request,
+    Response, ServerFrame, StatusInfo,
+};
+use win_scheduler_optimized_storage::StorageError;
 
 use crate::engine::{Engine, EngineError, Event};
 

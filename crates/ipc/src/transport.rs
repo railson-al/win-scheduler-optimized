@@ -17,17 +17,17 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 pub enum TransportError {
     /// A live daemon already owns the endpoint (so a second one must not start).
-    #[error("another ScriptRunner daemon is already listening on {0} (or another process holds that name)")]
+    #[error("another WinSchedulerOptimized daemon is already listening on {0} (or another process holds that name)")]
     AlreadyRunning(String),
     /// Nothing is listening; the daemon is not running.
-    #[error("the ScriptRunner daemon is not running (nothing is listening on {0})")]
+    #[error("the WinSchedulerOptimized daemon is not running (nothing is listening on {0})")]
     NotRunning(String),
-    /// Something owns the endpoint, but it is not the ScriptRunner service.
-    #[error("refusing to talk to the process listening on {0}: it is not the ScriptRunner service")]
+    /// Something owns the endpoint, but it is not the WinSchedulerOptimized service.
+    #[error("refusing to talk to the process listening on {0}: it is not the WinSchedulerOptimized service")]
     ServerNotVerified(String),
     /// The daemon is there but this user may not talk to it.
     #[error(
-        "access to the ScriptRunner daemon ({0}) was denied; run this command as Administrator \
+        "access to the WinSchedulerOptimized daemon ({0}) was denied; run this command as Administrator \
          (on Linux, as the user that started the daemon)"
     )]
     AccessDenied(String),
@@ -48,20 +48,20 @@ pub struct Endpoint {
 impl Endpoint {
     /// The standard endpoint for a daemon using `data_dir`.
     ///
-    /// Unix: `<data_dir>/ipc/scriptrunner.sock`. Windows: the fixed pipe
-    /// `\\.\pipe\scriptrunner`, so there is at most one daemon per machine.
+    /// Unix: `<data_dir>/ipc/win-scheduler-optimized.sock`. Windows: the fixed pipe
+    /// `\\.\pipe\win-scheduler-optimized`, so there is at most one daemon per machine.
     pub fn for_data_dir(data_dir: &Path) -> Self {
         #[cfg(unix)]
         {
             Self {
-                address: data_dir.join("ipc").join("scriptrunner.sock"),
+                address: data_dir.join("ipc").join("win-scheduler-optimized.sock"),
                 secure_parent: true,
             }
         }
         #[cfg(windows)]
         {
             let _ = data_dir;
-            Self::custom(r"\\.\pipe\scriptrunner")
+            Self::custom(r"\\.\pipe\win-scheduler-optimized")
         }
     }
 
@@ -310,10 +310,10 @@ mod imp {
         }
     }
 
-    /// When the ScriptRunner service is installed, the pipe's server must be that
+    /// When the WinSchedulerOptimized service is installed, the pipe's server must be that
     /// service's process. Installed but not running means whatever owns the pipe
     /// name is an impostor, so the client refuses rather than send it anything.
-    /// With no service installed (development, `scriptrunner daemon`) there is
+    /// With no service installed (development, `win-scheduler-optimized daemon`) there is
     /// nothing to compare against, so the check is skipped.
     ///
     /// The client keeps tokio's default `SECURITY_IDENTIFICATION`, so even a
@@ -371,7 +371,7 @@ mod tests {
         use std::sync::atomic::{AtomicU32, Ordering};
         static NEXT: AtomicU32 = AtomicU32::new(0);
         Endpoint::custom(format!(
-            r"\\.\pipe\scriptrunner-test-{}-{}",
+            r"\\.\pipe\win-scheduler-optimized-test-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ))

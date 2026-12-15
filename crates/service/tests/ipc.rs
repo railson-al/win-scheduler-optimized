@@ -1,28 +1,30 @@
 #![cfg(unix)]
 //! End-to-end tests: a real engine behind a real IPC server, driven by real
 //! clients over a real Unix socket. (Scripts are `sh`, hence unix-only; the
-//! Windows named-pipe transport is covered by the `scriptrunner-ipc` tests.)
+//! Windows named-pipe transport is covered by the `win-scheduler-optimized-ipc` tests.)
 
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
-use scriptrunner_core::logs::LogKind;
-use scriptrunner_core::{Execution, ExecutionId, ExecutionQuery, ExecutionStatus, Settings, Task};
-use scriptrunner_ipc::client::{Client, ClientError};
-use scriptrunner_ipc::codec::{FrameReader, FrameWriter, frame_reader, frame_writer, read_frame, write_frame};
-use scriptrunner_ipc::transport::{self, Endpoint, Listener};
-use scriptrunner_ipc::{
-    ClientFrame, ErrorCode, Event, MIN_PROTOCOL_VERSION, Outcome, PROTOCOL_VERSION, Request, ServerFrame,
-};
-use scriptrunner_service::engine::Engine;
-use scriptrunner_service::ipc_server::{self, MAX_CONNECTIONS};
-use scriptrunner_storage::Storage;
 use tempfile::TempDir;
 use tokio::io::{AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
+use win_scheduler_optimized_core::logs::LogKind;
+use win_scheduler_optimized_core::{Execution, ExecutionId, ExecutionQuery, ExecutionStatus, Settings, Task};
+use win_scheduler_optimized_ipc::client::{Client, ClientError};
+use win_scheduler_optimized_ipc::codec::{
+    FrameReader, FrameWriter, frame_reader, frame_writer, read_frame, write_frame,
+};
+use win_scheduler_optimized_ipc::transport::{self, Endpoint, Listener};
+use win_scheduler_optimized_ipc::{
+    ClientFrame, ErrorCode, Event, MIN_PROTOCOL_VERSION, Outcome, PROTOCOL_VERSION, Request, ServerFrame,
+};
+use win_scheduler_optimized_service::engine::Engine;
+use win_scheduler_optimized_service::ipc_server::{self, MAX_CONNECTIONS};
+use win_scheduler_optimized_storage::Storage;
 
 struct Daemon {
     dir: TempDir,
@@ -37,7 +39,7 @@ impl Daemon {
     }
 
     async fn start_in(dir: TempDir) -> Self {
-        let storage = Storage::open(&dir.path().join("scriptrunner.db")).unwrap();
+        let storage = Storage::open(&dir.path().join("win-scheduler-optimized.db")).unwrap();
         let engine = Engine::new(storage, dir.path().to_path_buf()).unwrap();
         engine.startup().unwrap();
         let endpoint = Endpoint::for_data_dir(dir.path());

@@ -14,8 +14,10 @@ use std::time::Instant;
 
 use chrono::Utc;
 use eframe::egui;
-use scriptrunner_core::logs::{LogChunk, LogEntry, LogKind};
-use scriptrunner_core::{Execution, ExecutionId, ExecutionStatus, Schedule, Settings, Task, TaskOverview, Trigger};
+use win_scheduler_optimized_core::logs::{LogChunk, LogEntry, LogKind};
+use win_scheduler_optimized_core::{
+    Execution, ExecutionId, ExecutionStatus, Schedule, Settings, Task, TaskOverview, Trigger,
+};
 
 use super::dashboard::DashboardView;
 use super::history::HistoryView;

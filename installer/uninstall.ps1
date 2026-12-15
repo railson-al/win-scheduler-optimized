@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Remove o servico ScriptRunner e os arquivos instalados.
+    Remove o servico WinSchedulerOptimized e os arquivos instalados.
 .DESCRIPTION
     Para e remove o servico, remove o atalho do Menu Iniciar e a pasta de
     instalacao em Program Files. Os dados sao mantidos, a menos que -PurgeData
@@ -8,7 +8,7 @@
 .PARAMETER PurgeData
     Apaga tambem a pasta de dados (pede confirmacao, exceto com -Force).
 .PARAMETER DataDir
-    Pasta de dados usada na instalacao. Padrao: $env:ProgramData\ScriptRunner.
+    Pasta de dados usada na instalacao. Padrao: $env:ProgramData\WinSchedulerOptimized.
 .PARAMETER Force
     Nao pede confirmacao ao apagar os dados com -PurgeData.
 .EXAMPLE
@@ -38,13 +38,13 @@ if (-not (Test-Administrador)) {
     exit 1
 }
 
-$installDir = Join-Path $env:ProgramFiles 'ScriptRunner'
-$installedExe = Join-Path $installDir 'scriptrunner.exe'
-$shortcutPath = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\ScriptRunner.lnk'
-$dataPath = if ($DataDir) { $DataDir } else { Join-Path $env:ProgramData 'ScriptRunner' }
+$installDir = Join-Path $env:ProgramFiles 'WinSchedulerOptimized'
+$installedExe = Join-Path $installDir 'win-scheduler-optimized.exe'
+$shortcutPath = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\WinSchedulerOptimized.lnk'
+$dataPath = if ($DataDir) { $DataDir } else { Join-Path $env:ProgramData 'WinSchedulerOptimized' }
 
 try {
-    $srcExe = Join-Path $PSScriptRoot 'scriptrunner.exe'
+    $srcExe = Join-Path $PSScriptRoot 'win-scheduler-optimized.exe'
     $exe = $null
     if (Test-Path -LiteralPath $installedExe) {
         $exe = $installedExe
@@ -53,9 +53,9 @@ try {
     }
 
     if ($null -eq $exe) {
-        Write-Host 'Arquivos do servico (scriptrunner.exe) nao encontrados; pulando a remocao do servico.'
+        Write-Host 'Arquivos do servico (win-scheduler-optimized.exe) nao encontrados; pulando a remocao do servico.'
     } else {
-        Write-Host 'Removendo o servico ScriptRunner...'
+        Write-Host 'Removendo o servico WinSchedulerOptimized...'
         & $exe service uninstall
         if ($LASTEXITCODE -ne 0) {
             Write-Warning "O comando 'service uninstall' retornou codigo $LASTEXITCODE. O servico talvez ja tenha sido removido; continuando."

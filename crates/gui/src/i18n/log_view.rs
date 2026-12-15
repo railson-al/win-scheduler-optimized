@@ -135,7 +135,7 @@ fn pt_br(key: Text) -> &'static str {
 
         Text::ShowOutput => "Saída",
         Text::ShowErrors => "Erros",
-        Text::ShowMeta => "ScriptRunner",
+        Text::ShowMeta => "WinSchedulerOptimized",
         Text::Search => "Buscar",
         Text::SearchHint => "Filtrar linhas (Ctrl+F)",
         Text::ClearSearch => "Limpar",

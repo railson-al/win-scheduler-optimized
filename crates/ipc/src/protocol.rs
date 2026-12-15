@@ -19,9 +19,9 @@
 //! answers an unknown request with `ErrorCode::Unsupported`, and a client ignores
 //! an unknown event.
 
-use scriptrunner_core::logs::{LogChunk, LogEntry};
-use scriptrunner_core::{Execution, ExecutionId, ExecutionQuery, Settings, Task, TaskId, TaskOverview};
 use serde::{Deserialize, Serialize};
+use win_scheduler_optimized_core::logs::{LogChunk, LogEntry};
+use win_scheduler_optimized_core::{Execution, ExecutionId, ExecutionQuery, Settings, Task, TaskId, TaskOverview};
 
 /// The newest protocol this build speaks. Bumped on any change to the types in
 /// this module; additions that older peers can ignore keep the old versions
@@ -354,7 +354,7 @@ mod tests {
     #[test]
     fn responses_and_events_round_trip() {
         let task = Task::new("Backup", "backup.py");
-        let execution = Execution::new(&task, scriptrunner_core::Trigger::Manual, None);
+        let execution = Execution::new(&task, win_scheduler_optimized_core::Trigger::Manual, None);
         for outcome in [
             Outcome::Ok {
                 response: Response::Done,

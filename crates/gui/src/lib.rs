@@ -1,4 +1,4 @@
-//! ScriptRunner's graphical front end: just another client of the daemon (plan, leva 3).
+//! WinSchedulerOptimized's graphical front end: just another client of the daemon (plan, leva 3).
 //!
 //! Everything that is not drawing lives in plain modules that need no window to be tested:
 //!

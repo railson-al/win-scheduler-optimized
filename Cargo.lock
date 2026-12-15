@@ -2538,107 +2538,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
-name = "scriptrunner-core"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "chrono-tz",
- "cron",
- "libc",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "uuid",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "scriptrunner-gui"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "eframe",
- "egui_kittest",
- "rfd",
- "scriptrunner-core",
- "scriptrunner-ipc",
- "scriptrunner-service",
- "scriptrunner-storage",
- "tempfile",
- "tokio",
- "tokio-util",
-]
-
-[[package]]
-name = "scriptrunner-ipc"
-version = "0.1.0"
-dependencies = [
- "bytes",
- "futures-util",
- "libc",
- "scriptrunner-core",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "scriptrunner-service"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "chrono",
- "clap",
- "rusqlite",
- "scriptrunner-core",
- "scriptrunner-ipc",
- "scriptrunner-storage",
- "scriptrunner-winsvc",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-appender",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "scriptrunner-storage"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "rusqlite",
- "scriptrunner-core",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "scriptrunner-winsvc"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "scriptrunner-core",
- "tokio-util",
- "tracing",
- "windows-service",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "self_cell"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3683,6 +3582,107 @@ name = "widestring"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72069c3113ab32ab29e5584db3c6ec55d416895e60715417b5b883a357c3e471"
+
+[[package]]
+name = "win-scheduler-optimized-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "cron",
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "win-scheduler-optimized-gui"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "eframe",
+ "egui_kittest",
+ "rfd",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "win-scheduler-optimized-core",
+ "win-scheduler-optimized-ipc",
+ "win-scheduler-optimized-service",
+ "win-scheduler-optimized-storage",
+]
+
+[[package]]
+name = "win-scheduler-optimized-ipc"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "win-scheduler-optimized-core",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "win-scheduler-optimized-service"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "clap",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+ "win-scheduler-optimized-core",
+ "win-scheduler-optimized-ipc",
+ "win-scheduler-optimized-storage",
+ "win-scheduler-optimized-winsvc",
+]
+
+[[package]]
+name = "win-scheduler-optimized-storage"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "uuid",
+ "win-scheduler-optimized-core",
+]
+
+[[package]]
+name = "win-scheduler-optimized-winsvc"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "tokio-util",
+ "tracing",
+ "win-scheduler-optimized-core",
+ "windows-service",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "winapi-util"

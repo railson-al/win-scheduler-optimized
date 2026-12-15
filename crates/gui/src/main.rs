@@ -1,15 +1,15 @@
-//! ScriptRunner's window: opens it and hands everything else to [`App`](scriptrunner_gui::app::App).
+//! WinSchedulerOptimized's window: opens it and hands everything else to [`App`](win_scheduler_optimized_gui::app::App).
 //!
 //! On Windows this program asks for elevation (see `build.rs`), because the daemon's pipe only admits
 //! SYSTEM and Administrators.
 
 use eframe::egui;
-use scriptrunner_core::paths;
-use scriptrunner_gui::app::App;
-use scriptrunner_gui::backend::{Backend, BackendConfig};
-use scriptrunner_gui::i18n::{Text, t};
-use scriptrunner_gui::views::theme;
-use scriptrunner_ipc::transport::Endpoint;
+use win_scheduler_optimized_core::paths;
+use win_scheduler_optimized_gui::app::App;
+use win_scheduler_optimized_gui::backend::{Backend, BackendConfig};
+use win_scheduler_optimized_gui::i18n::{Text, t};
+use win_scheduler_optimized_gui::views::theme;
+use win_scheduler_optimized_ipc::transport::Endpoint;
 
 fn main() -> eframe::Result {
     let endpoint = Endpoint::for_data_dir(&paths::data_dir(None));

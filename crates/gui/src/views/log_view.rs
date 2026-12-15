@@ -20,8 +20,8 @@ use eframe::egui::{
     text::{LayoutJob, TextFormat},
     vec2,
 };
-use scriptrunner_core::logs::{LogEntry, LogKind, format_entry};
-use scriptrunner_core::{Execution, ExecutionId, ExecutionStatus};
+use win_scheduler_optimized_core::logs::{LogEntry, LogKind, format_entry};
+use win_scheduler_optimized_core::{Execution, ExecutionId, ExecutionStatus};
 
 use super::{Outcome, theme, ui};
 use crate::backend::{Action, Command, Failure};
@@ -1023,13 +1023,13 @@ mod tests {
     use chrono::{Duration, TimeZone, Utc};
     use std::time::Instant;
 
-    use scriptrunner_core::{Task, Trigger};
+    use win_scheduler_optimized_core::{Task, Trigger};
 
     use super::*;
     use crate::backend::{ConnectionState, LogUpdate, Update};
     use crate::state::MAX_LOG_ENTRIES;
     use crate::views::testing::frame;
-    use scriptrunner_core::logs::LogChunk;
+    use win_scheduler_optimized_core::logs::LogChunk;
 
     fn t0() -> DateTime<Utc> {
         Utc.with_ymd_and_hms(2026, 11, 12, 10, 0, 0).unwrap()
@@ -1734,7 +1734,7 @@ mod tests {
         );
     }
 
-    /// A measurement, not a check: `cargo test -p scriptrunner-gui --release --lib -- --ignored --nocapture
+    /// A measurement, not a check: `cargo test -p win-scheduler-optimized-gui --release --lib -- --ignored --nocapture
     /// a_full_log`. It prints how long a full log (200 000 lines) takes to search and to draw.
     #[test]
     #[ignore = "a measurement; run it by hand, in release mode"]

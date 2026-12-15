@@ -1,16 +1,16 @@
 //! The daemon proper: owns the database, the scheduler and the IPC server.
 //!
-//! The console command (`scriptrunner daemon`) and the Windows service wrapper
+//! The console command (`win-scheduler-optimized daemon`) and the Windows service wrapper
 //! both call [`run`]; they differ only in how they ask it to stop (Ctrl+C or a
 //! service control request) and in what they do once it is up.
 
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use scriptrunner_ipc::transport::{Endpoint, Listener};
-use scriptrunner_storage::Storage;
 use tokio_util::sync::CancellationToken;
 use tracing::info;
+use win_scheduler_optimized_ipc::transport::{Endpoint, Listener};
+use win_scheduler_optimized_storage::Storage;
 
 use crate::engine::Engine;
 use crate::ipc_server;
@@ -22,7 +22,7 @@ use crate::ipc_server;
 /// started, so a caller can report "running" only when it is true. Failing to
 /// bind (another daemon owns the endpoint) is an error *before* `ready`.
 pub async fn run(data_dir: &Path, shutdown: CancellationToken, ready: impl FnOnce()) -> Result<()> {
-    let storage = Storage::open(&data_dir.join("scriptrunner.db"))
+    let storage = Storage::open(&data_dir.join("win-scheduler-optimized.db"))
         .with_context(|| format!("opening database in {}", data_dir.display()))?;
     let engine = Engine::new(storage, data_dir.to_path_buf())?;
 

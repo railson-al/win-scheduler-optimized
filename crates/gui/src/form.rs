@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::str::FromStr;
 
 use chrono::{DateTime, NaiveTime, TimeZone, Utc, Weekday};
-use scriptrunner_core::{RunAs, Schedule, ScriptKind, Task};
+use win_scheduler_optimized_core::{RunAs, Schedule, ScriptKind, Task};
 
 /// Days in the order the editor lists them.
 pub const WEEK: [Weekday; 7] = [

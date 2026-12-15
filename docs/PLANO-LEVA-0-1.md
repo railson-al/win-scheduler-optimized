@@ -57,7 +57,7 @@ exatamente o mesmo cliente.
 
 ### Decisões assumidas (me avise se discordar)
 
-- **D1. Transporte:** named pipe no Windows (`\\.\pipe\scriptrunner`) e socket Unix em `<data_dir>/scriptrunner.sock`
+- **D1. Transporte:** named pipe no Windows (`\\.\pipe\win-scheduler-optimized`) e socket Unix em `<data_dir>/win-scheduler-optimized.sock`
   no Linux. Abstração fina com `cfg`, escrita por nós.
   *(Confirmar contra a pesquisa sobre o crate `interprocess`.)*
 - **D2. Enquadramento:** frames com prefixo de tamanho (u32), corpo em JSON, limite de 8 MiB por frame.
@@ -68,7 +68,7 @@ exatamente o mesmo cliente.
 
 ### Estrutura
 
-Novo crate `crates/ipc` (`scriptrunner-ipc`), que depende só de `core`:
+Novo crate `crates/ipc` (`win-scheduler-optimized-ipc`), que depende só de `core`:
 
 ```
 crates/ipc/src/
@@ -121,7 +121,7 @@ Depois de 1.5 e 1.6, a 1.8 (Haiku) roda enquanto escrevo a 1.9. Nunca dois execu
 
 ### Aceite da leva 1
 
-- `scriptrunner daemon` num terminal e `scriptrunner add/list/run/history/logs` em outro, no Linux, com o
+- `win-scheduler-optimized daemon` num terminal e `win-scheduler-optimized add/list/run/history/logs` em outro, no Linux, com o
   mesmo comportamento de hoje.
 - Dois clientes simultâneos recebem os eventos de uma execução disparada por um terceiro.
 - Matar o daemon no meio de uma execução e subir de novo marca a execução como `interrupted`, e os clientes
@@ -131,8 +131,8 @@ Depois de 1.5 e 1.6, a 1.8 (Haiku) roda enquanto escrevo a 1.9. Nunca dois execu
 
 ### Checklist manual no Windows (o que só você consegue confirmar)
 
-1. `scriptrunner daemon` sobe e cria o pipe `\\.\pipe\scriptrunner`.
-2. `scriptrunner list` em outro terminal responde.
+1. `win-scheduler-optimized daemon` sobe e cria o pipe `\\.\pipe\win-scheduler-optimized`.
+2. `win-scheduler-optimized list` em outro terminal responde.
 3. Uma execução `.bat` aparece em tempo real no `run`, com acentos corretos.
 4. Fechar o daemon com Ctrl+C e subir de novo preserva tarefas e histórico.
 5. Um segundo daemon no mesmo pipe falha com mensagem clara, em vez de duplicar o scheduler.
@@ -179,13 +179,13 @@ Pendente, para decidir (nenhum é regressão da Leva 0):
 
 | # | Pendência | Observação |
 |---|---|---|
-| P1 | `ExportLog` acima de ~8 MiB sempre falha com `TooLarge`; `scriptrunner logs` não imprime esses logs | Precisa de paginação por bytes em `ReadLog` (`next_skip`, `eof`). `ReadLog` também relê o arquivo desde o início a cada página |
+| P1 | `ExportLog` acima de ~8 MiB sempre falha com `TooLarge`; `win-scheduler-optimized logs` não imprime esses logs | Precisa de paginação por bytes em `ReadLog` (`next_skip`, `eof`). `ReadLog` também relê o arquivo desde o início a cada página |
 | P2 | Um `Request`, `Event` ou `ErrorCode` desconhecido derruba a conexão; versão exata no handshake | Decidir antes da GUI: faixa de versões, `Unsupported` por requisição, `#[serde(other)]` |
 | P3 | O servidor atende uma requisição por vez por conexão, mas `protocol.rs` diz que a ordem pode variar | Uma `ExportLog` lenta bloqueia `Stop`. Ou paraleliza com limite, ou documenta resposta em ordem |
 | P4 | Pipe do Windows: nome fixo pode ser criado antes por outro processo; o cliente não verifica o servidor; ACL padrão pode barrar o usuário interativo | Leva 2, junto com a conta do serviço (ACL, `GetNamedPipeServerProcessId`) |
 | P5 | Windows: `Fatal` e `Busy` dependem de o `CloseHandle` descarregar dados; `accept` é recriado a cada rodada do `select!` | Confirmar em máquina real e adicionar teste `cfg(windows)` |
 | P6 | Sem timeout de ociosidade depois do handshake; `reject_busy` sem limite de tarefas; `usize` no fio (`ReadLog`, `Stopped`) | Baixo risco, trocar por `u32` ou `u64` antes de a GUI depender |
-| P7 | Caminho do socket Unix acima de ~108 bytes falha no `bind` | Só afeta desenvolvimento em Linux com `SCRIPTRUNNER_DATA_DIR` longo; a mensagem de erro hoje não explica |
+| P7 | Caminho do socket Unix acima de ~108 bytes falha no `bind` | Só afeta desenvolvimento em Linux com `WIN_SCHEDULER_OPTIMIZED_DATA_DIR` longo; a mensagem de erro hoje não explica |
 
 ## Pesquisa concluída
 

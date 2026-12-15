@@ -23,10 +23,10 @@ Tomadas pelo usuário em 2026-11-11:
 
 Assumidas por mim (me avise se discordar):
 
-- **D7. Pasta de dados** `%PROGRAMDATA%\ScriptRunner` com DACL protegida (sem herança) para SYSTEM e
+- **D7. Pasta de dados** `%PROGRAMDATA%\WinSchedulerOptimized` com DACL protegida (sem herança) para SYSTEM e
   Administradores, aplicada na instalação e conferida a cada partida do serviço. O banco e os logs ficam ali.
-- **D8. Um executável, dois modos.** `scriptrunner daemon` continua sendo o modo console (desenvolvimento).
-  `scriptrunner service run` é o que o SCM executa. Se for chamado de um console, o SCM responde com o erro
+- **D8. Um executável, dois modos.** `win-scheduler-optimized daemon` continua sendo o modo console (desenvolvimento).
+  `win-scheduler-optimized service run` é o que o SCM executa. Se for chamado de um console, o SCM responde com o erro
   1063 e a CLI orienta a usar `daemon`. Nada de detecção automática.
 - **D9. Log do serviço** em arquivo rotativo (`tracing-appender`) em `<data_dir>\service\`, diário, mantendo 14
   arquivos. Sem Event Log na v1: nenhuma camada `tracing` mantida foi encontrada para ele.
@@ -35,12 +35,12 @@ Assumidas por mim (me avise se discordar):
   do pipe), e `Preshutdown` tratado como `Stop`. Uma falha ao parar *a pedido* sai com código 0, para o
   SCM não reiniciar um serviço que o usuário acabou de parar.
 - **D12. Executável e pasta de dados (mudou na revisão de segurança):** o `install` copia o `.exe` para
-  `%ProgramFiles%\ScriptRunner` e registra essa cópia, pois um `.exe` em pasta gravável por usuário comum
+  `%ProgramFiles%\WinSchedulerOptimized` e registra essa cópia, pois um `.exe` em pasta gravável por usuário comum
   seria trocado e rodaria como SYSTEM. A pasta de dados é criada já com a DACL restrita; uma pasta
   pré-existente (qualquer usuário cria pastas em `%ProgramData%`) só é aceita se o dono for SYSTEM ou
   Administradores, não for link e não tiver filhos de outro dono. Caso contrário o `install` e a partida do
   serviço recusam, sem "consertar" e sem gravar nada ali.
-- **D11. Verificação do servidor pelo cliente (fecha a P4):** se o serviço `ScriptRunner` está instalado, o
+- **D11. Verificação do servidor pelo cliente (fecha a P4):** se o serviço `WinSchedulerOptimized` está instalado, o
   PID do servidor do pipe (`GetNamedPipeServerProcessId`) precisa ser o do processo do serviço. Instalado e
   parado: o cliente recusa conectar (um processo qualquer poderia ter tomado o nome do pipe). Não instalado:
   modo desenvolvimento, sem verificação. O cliente mantém `SECURITY_IDENTIFICATION` (padrão do tokio).
@@ -50,7 +50,7 @@ Limitações aceitas, para constar na documentação:
 - Scripts rodam na sessão 0: nenhuma janela aparece para o usuário, e não há unidades de rede mapeadas nem o
   perfil (HKCU) do usuário. Acesso a rede usa a conta da máquina.
 - Quem precisa de "executar como usuário" fica para uma leva futura (`CreateProcessAsUser`).
-- O pesquisador de apoio recomendou uma conta virtual `NT SERVICE\ScriptRunner` por ser de menor privilégio.
+- O pesquisador de apoio recomendou uma conta virtual `NT SERVICE\WinSchedulerOptimized` por ser de menor privilégio.
   Ficou a sua escolha de LocalSystem; o pipe restrito a Administradores é o que limita o risco. Vale rever
   quando houver "executar como".
 
@@ -121,22 +121,22 @@ executores no mesmo arquivo.
   O runner é administrador, então este job não detecta erro de ACL sozinho.
 
 **Manual no Windows (só você consegue confirmar)**
-1. `scriptrunner service install` num terminal elevado cria o serviço `ScriptRunner`: LocalSystem, início
+1. `win-scheduler-optimized service install` num terminal elevado cria o serviço `WinSchedulerOptimized`: LocalSystem, início
    automático, com descrição.
-2. `scriptrunner service start` leva o serviço a *Running* em menos de 30 s, e `scriptrunner list` (elevado)
+2. `win-scheduler-optimized service start` leva o serviço a *Running* em menos de 30 s, e `win-scheduler-optimized list` (elevado)
    responde.
-3. `scriptrunner list` num terminal **sem elevação** falha com mensagem pedindo Administrador, e não com um erro
+3. `win-scheduler-optimized list` num terminal **sem elevação** falha com mensagem pedindo Administrador, e não com um erro
    de sistema solto.
 4. `taskkill /F` no processo do serviço: o SCM o reinicia, e a execução que estava rodando fica `interrupted`.
-5. `scriptrunner service stop` encerra os scripts em andamento e o serviço chega a *Stopped* sem estourar o
+5. `win-scheduler-optimized service stop` encerra os scripts em andamento e o serviço chega a *Stopped* sem estourar o
    `wait_hint`.
 6. Reiniciar a máquina: o serviço sobe sozinho, e tarefas agendadas disparam sem nenhum usuário logado. Slots
    perdidos viram `skipped (missed…)`.
-7. Um usuário comum não lê `%PROGRAMDATA%\ScriptRunner` (sem acesso ao banco nem aos logs).
+7. Um usuário comum não lê `%PROGRAMDATA%\WinSchedulerOptimized` (sem acesso ao banco nem aos logs).
 8. Um `.bat` com acentos na saída aparece certo no log, e nenhuma janela surge na sessão do usuário.
 9. Com o serviço parado, `list` diz que o serviço não está rodando. Com um processo qualquer ocupando o nome
    do pipe, a CLI recusa conectar.
-10. `scriptrunner service uninstall` remove o serviço e mantém a pasta de dados.
+10. `win-scheduler-optimized service uninstall` remove o serviço e mantém a pasta de dados.
 
 ---
 

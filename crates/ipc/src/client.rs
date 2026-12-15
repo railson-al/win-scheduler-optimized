@@ -12,13 +12,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use scriptrunner_core::logs::{LogChunk, LogEntry, format_entry};
-use scriptrunner_core::{Execution, ExecutionId, ExecutionQuery, Settings, Task, TaskId, TaskOverview};
 use thiserror::Error;
 use tokio::io::{ReadHalf, WriteHalf};
 use tokio::sync::{broadcast, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
+use win_scheduler_optimized_core::logs::{LogChunk, LogEntry, format_entry};
+use win_scheduler_optimized_core::{Execution, ExecutionId, ExecutionQuery, Settings, Task, TaskId, TaskOverview};
 
 use crate::codec::{CodecError, FrameReader, FrameWriter, frame_reader, frame_writer, read_frame, write_frame};
 use crate::protocol::{
@@ -37,7 +37,7 @@ const LOG_FROM_SINCE: u32 = 2;
 #[derive(Debug, Error)]
 pub enum ClientError {
     /// Nothing is listening: the daemon is not running.
-    #[error("the ScriptRunner daemon is not running (nothing is listening on {0})")]
+    #[error("the WinSchedulerOptimized daemon is not running (nothing is listening on {0})")]
     NotRunning(String),
     #[error("could not reach the daemon: {0}")]
     Transport(TransportError),

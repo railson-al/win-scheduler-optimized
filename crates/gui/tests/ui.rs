@@ -13,15 +13,15 @@ use std::time::Instant;
 use eframe::egui::{self, Key, Modifiers, accesskit::Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use scriptrunner_core::logs::{LogChunk, LogEntry, LogKind};
-use scriptrunner_core::{Execution, ExecutionId, ExecutionStatus, Task, TaskOverview, Trigger};
-use scriptrunner_gui::backend::{Command, ConnectionState, LogUpdate, Update};
-use scriptrunner_gui::i18n::{self, Text as Common, editor as editor_text, log_view as log_text};
-use scriptrunner_gui::state::{AppState, Screen};
-use scriptrunner_gui::views::dashboard::DashboardView;
-use scriptrunner_gui::views::editor::TaskEditorView;
-use scriptrunner_gui::views::log_view::LogScreen;
-use scriptrunner_gui::views::{Outcome, theme};
+use win_scheduler_optimized_core::logs::{LogChunk, LogEntry, LogKind};
+use win_scheduler_optimized_core::{Execution, ExecutionId, ExecutionStatus, Task, TaskOverview, Trigger};
+use win_scheduler_optimized_gui::backend::{Command, ConnectionState, LogUpdate, Update};
+use win_scheduler_optimized_gui::i18n::{self, Text as Common, editor as editor_text, log_view as log_text};
+use win_scheduler_optimized_gui::state::{AppState, Screen};
+use win_scheduler_optimized_gui::views::dashboard::DashboardView;
+use win_scheduler_optimized_gui::views::editor::TaskEditorView;
+use win_scheduler_optimized_gui::views::log_view::LogScreen;
+use win_scheduler_optimized_gui::views::{Outcome, theme};
 
 /// A screen, the state it draws, and everything it has asked for so far.
 struct Fixture<V> {
@@ -70,7 +70,7 @@ fn connected() -> AppState {
     let mut state = AppState::default();
     state.connection = ConnectionState::Connected {
         version: "0.1.0".into(),
-        protocol: scriptrunner_ipc::PROTOCOL_VERSION,
+        protocol: win_scheduler_optimized_ipc::PROTOCOL_VERSION,
     };
     state
 }

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Gera o pacote de instalacao do ScriptRunner (zip + SHA256).
+    Gera o pacote de instalacao do WinSchedulerOptimized (zip + SHA256).
 .DESCRIPTION
     Executado na maquina de build (nao precisa de administrador). Compila os
     binarios em release, monta a pasta de staging com os binarios, os scripts
@@ -46,7 +46,7 @@ if (-not $NoBuild) {
     Write-Host 'Compilando (cargo build --release)...'
     Push-Location $root
     try {
-        cargo build --release -p scriptrunner-service -p scriptrunner-gui
+        cargo build --release -p win-scheduler-optimized-service -p win-scheduler-optimized-gui
         if ($LASTEXITCODE -ne 0) {
             throw "cargo build falhou (codigo $LASTEXITCODE)."
         }
@@ -55,7 +55,7 @@ if (-not $NoBuild) {
     }
 }
 
-$nome = "ScriptRunner-$versao-x64"
+$nome = "WinSchedulerOptimized-$versao-x64"
 $staging = Join-Path $OutDir $nome
 $zip = Join-Path $OutDir "$nome.zip"
 $shaArquivo = "$zip.sha256"
@@ -66,7 +66,7 @@ if (Test-Path -LiteralPath $staging) {
 New-Item -ItemType Directory -Path $staging -Force | Out-Null
 
 $release = Join-Path $root 'target\release'
-foreach ($binario in @('scriptrunner.exe', 'scriptrunner-gui.exe')) {
+foreach ($binario in @('win-scheduler-optimized.exe', 'win-scheduler-optimized-gui.exe')) {
     $origem = Join-Path $release $binario
     if (-not (Test-Path -LiteralPath $origem)) {
         throw "Binario nao encontrado: $origem"

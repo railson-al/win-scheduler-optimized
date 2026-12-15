@@ -2,7 +2,7 @@
 //! which [`Tone`]) is in `fmt.rs`; this maps a tone to a colour that reads well on light and dark themes.
 
 use eframe::egui::{Color32, Context, CornerRadius, FontId, Margin, RichText, Stroke, TextStyle, Ui, vec2};
-use scriptrunner_core::ExecutionStatus;
+use win_scheduler_optimized_core::ExecutionStatus;
 
 use crate::fmt::{self, Tone};
 

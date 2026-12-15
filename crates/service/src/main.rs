@@ -9,20 +9,26 @@ use std::str::FromStr;
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Local, NaiveTime, Utc, Weekday};
 use clap::{Args, Parser, Subcommand};
-use scriptrunner_core::logs::LogKind;
-use scriptrunner_core::{Execution, ExecutionId, ExecutionQuery, ExecutionStatus, RunAs, Schedule, ScriptKind, Task};
-use scriptrunner_ipc::Event;
-use scriptrunner_ipc::client::{Client, ClientError, LOG_CHUNK_BYTES};
-use scriptrunner_ipc::transport::Endpoint;
-use scriptrunner_service::{daemon, logging};
 use tokio::sync::broadcast::error::RecvError;
 use tokio_util::sync::CancellationToken;
+use win_scheduler_optimized_core::logs::LogKind;
+use win_scheduler_optimized_core::{
+    Execution, ExecutionId, ExecutionQuery, ExecutionStatus, RunAs, Schedule, ScriptKind, Task,
+};
+use win_scheduler_optimized_ipc::Event;
+use win_scheduler_optimized_ipc::client::{Client, ClientError, LOG_CHUNK_BYTES};
+use win_scheduler_optimized_ipc::transport::Endpoint;
+use win_scheduler_optimized_service::{daemon, logging};
 
 #[derive(Parser)]
-#[command(name = "scriptrunner", version, about = "Script scheduler (engine harness)")]
+#[command(
+    name = "win-scheduler-optimized",
+    version,
+    about = "Script scheduler (engine harness)"
+)]
 struct Cli {
     /// Where the database and logs live.
-    #[arg(long, global = true, env = "SCRIPTRUNNER_DATA_DIR")]
+    #[arg(long, global = true, env = "WIN_SCHEDULER_OPTIMIZED_DATA_DIR")]
     data_dir: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
@@ -165,13 +171,13 @@ async fn connect(dir: &Path) -> Result<Client> {
         Err(ClientError::NotRunning(_)) => {
             if cfg!(windows) {
                 bail!(
-                    "the ScriptRunner daemon is not running; start the service with `scriptrunner service start` \
-                     (or run `scriptrunner daemon` in a console if the service is not installed)"
+                    "the WinSchedulerOptimized daemon is not running; start the service with `win-scheduler-optimized service start` \
+                     (or run `win-scheduler-optimized daemon` in a console if the service is not installed)"
                 )
             }
-            bail!("the ScriptRunner daemon is not running; start it with `scriptrunner daemon`")
+            bail!("the WinSchedulerOptimized daemon is not running; start it with `win-scheduler-optimized daemon`")
         }
-        Err(err) => Err(err).context("connecting to the ScriptRunner daemon"),
+        Err(err) => Err(err).context("connecting to the WinSchedulerOptimized daemon"),
     }
 }
 
@@ -368,7 +374,7 @@ async fn run_client_command(client: &Client, command: Command) -> Result<()> {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    let dir = scriptrunner_core::paths::data_dir(cli.data_dir.clone());
+    let dir = win_scheduler_optimized_core::paths::data_dir(cli.data_dir.clone());
 
     // The service has no console, so it logs to a file and must not install the
     // console logger first. It also owns its threads and runtime (see `service_run`).
@@ -394,9 +400,9 @@ fn service_run(dir: &Path) -> Result<()> {
     // First, before anything (the log directory included) is created inside it. If the
     // directory fails the check, nothing is written into it: it may belong to an attacker,
     // and SYSTEM appending to files there could be abused through links. The failure shows
-    // up as the service failing to start; `scriptrunner service install` repeats the check
+    // up as the service failing to start; `win-scheduler-optimized service install` repeats the check
     // and says what is wrong.
-    scriptrunner_winsvc::manage::secure_data_dir(&dir).context("securing the data directory")?;
+    win_scheduler_optimized_winsvc::manage::secure_data_dir(&dir).context("securing the data directory")?;
     let _log = match logging::init_file(&dir.join("service")) {
         Ok(guard) => guard,
         Err(err) => {
@@ -407,7 +413,7 @@ fn service_run(dir: &Path) -> Result<()> {
     };
     // A service has no console to print a panic to, so it goes to the log.
     std::panic::set_hook(Box::new(|info| tracing::error!(panic = %info, "the service panicked")));
-    let result = scriptrunner_winsvc::run(Box::new({
+    let result = win_scheduler_optimized_winsvc::run(Box::new({
         let dir = dir.clone();
         move |token, ready| {
             let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -429,7 +435,7 @@ fn service_run(dir: &Path) -> Result<()> {
 
 #[cfg(windows)]
 fn service_command(action: &ServiceAction, dir: &Path) -> Result<()> {
-    use scriptrunner_winsvc::manage;
+    use win_scheduler_optimized_winsvc::manage;
 
     let dir = std::path::absolute(dir).context("resolving the data directory")?;
     match action {
@@ -437,23 +443,26 @@ fn service_command(action: &ServiceAction, dir: &Path) -> Result<()> {
             let executable = std::env::current_exe().context("finding this executable")?;
             manage::install(&executable, &dir)?;
             println!(
-                "installed the ScriptRunner service (data in {}); start it with `scriptrunner service start`",
+                "installed the WinSchedulerOptimized service (data in {}); start it with `win-scheduler-optimized service start`",
                 dir.display()
             );
         }
         ServiceAction::Uninstall => {
             manage::uninstall()?;
-            println!("removed the ScriptRunner service (data kept in {})", dir.display());
+            println!(
+                "removed the WinSchedulerOptimized service (data kept in {})",
+                dir.display()
+            );
         }
         ServiceAction::Start => {
             manage::start()?;
-            println!("the ScriptRunner service is running");
+            println!("the WinSchedulerOptimized service is running");
         }
         ServiceAction::Stop => {
             manage::stop()?;
-            println!("the ScriptRunner service is stopped");
+            println!("the WinSchedulerOptimized service is stopped");
         }
-        ServiceAction::Status => println!("the ScriptRunner service is {}", manage::status()?),
+        ServiceAction::Status => println!("the WinSchedulerOptimized service is {}", manage::status()?),
         ServiceAction::Run => bail!("`service run` is started by the Service Control Manager"),
     }
     Ok(())
@@ -461,12 +470,12 @@ fn service_command(action: &ServiceAction, dir: &Path) -> Result<()> {
 
 #[cfg(not(windows))]
 fn service_run(_dir: &Path) -> Result<()> {
-    bail!("the Windows service only exists on Windows; use `scriptrunner daemon` here")
+    bail!("the Windows service only exists on Windows; use `win-scheduler-optimized daemon` here")
 }
 
 #[cfg(not(windows))]
 fn service_command(_action: &ServiceAction, _dir: &Path) -> Result<()> {
-    bail!("the Windows service only exists on Windows; use `scriptrunner daemon` here")
+    bail!("the Windows service only exists on Windows; use `win-scheduler-optimized daemon` here")
 }
 
 async fn run_cli(cli: Cli, dir: PathBuf) -> Result<()> {
@@ -475,7 +484,7 @@ async fn run_cli(cli: Cli, dir: PathBuf) -> Result<()> {
             // The pipe admits only administrators, and the default data directory is the
             // production one, so the console daemon protects it the same way the service does.
             #[cfg(windows)]
-            scriptrunner_winsvc::manage::secure_data_dir(&dir)
+            win_scheduler_optimized_winsvc::manage::secure_data_dir(&dir)
                 .context("securing the data directory (run the daemon from an elevated terminal)")?;
             let shutdown = CancellationToken::new();
             tokio::spawn({

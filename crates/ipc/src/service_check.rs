@@ -1,4 +1,4 @@
-//! Asks the Service Control Manager which process is the ScriptRunner service
+//! Asks the Service Control Manager which process is the WinSchedulerOptimized service
 //! (Windows only). The client uses it to refuse a pipe that some other process
 //! created first: the pipe name is fixed, so without this check any local
 //! process could squat on it and receive task definitions and script paths.
@@ -9,7 +9,7 @@ use std::mem::{size_of, zeroed};
 use std::os::windows::ffi::OsStrExt;
 use std::ptr;
 
-use scriptrunner_core::SERVICE_NAME;
+use win_scheduler_optimized_core::SERVICE_NAME;
 use windows_sys::Win32::System::Services::{
     CloseServiceHandle, OpenSCManagerW, OpenServiceW, QueryServiceStatusEx, SC_MANAGER_CONNECT, SC_STATUS_PROCESS_INFO,
     SERVICE_QUERY_STATUS, SERVICE_STATUS_PROCESS,
@@ -20,7 +20,7 @@ const SERVICE_DOES_NOT_EXIST: i32 = 1060;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServiceProcess {
-    /// No such service: a development setup running `scriptrunner daemon` in a console.
+    /// No such service: a development setup running `win-scheduler-optimized daemon` in a console.
     NotInstalled,
     /// Installed, but no process is running it.
     NotRunning,
