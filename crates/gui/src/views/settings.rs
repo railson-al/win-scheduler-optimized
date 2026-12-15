@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, RichText};
-use scriptrunner_core::Settings;
+use win_scheduler_optimized_core::Settings;
 
 use super::{Outcome, theme, ui};
 use crate::backend::Command;

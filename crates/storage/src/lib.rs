@@ -10,13 +10,13 @@ use std::sync::{Mutex, MutexGuard};
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, ToSql, params};
-use scriptrunner_core::{
+use thiserror::Error;
+use win_scheduler_optimized_core::{
     CoreError, Execution, ExecutionId, ExecutionStatus, RunAs, Schedule, ScriptKind, Settings, Task, TaskId, Trigger,
 };
-use thiserror::Error;
 
 // Moved to `core` so IPC clients need not depend on SQLite; re-exported so existing callers keep working.
-pub use scriptrunner_core::ExecutionQuery;
+pub use win_scheduler_optimized_core::ExecutionQuery;
 
 #[derive(Debug, Error)]
 pub enum StorageError {
@@ -638,7 +638,7 @@ fn path_text(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use chrono::{Duration, TimeZone};
-    use scriptrunner_core::Schedule;
+    use win_scheduler_optimized_core::Schedule;
 
     use super::*;
 
@@ -938,7 +938,7 @@ mod tests {
     #[test]
     fn data_survives_reopening_the_database_file() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("nested").join("scriptrunner.db");
+        let path = dir.path().join("nested").join("win-scheduler-optimized.db");
         let task = scheduled_task("Persistent");
         {
             let db = Storage::open(&path).unwrap();

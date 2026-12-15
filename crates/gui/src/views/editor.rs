@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, TryRecvError};
 
 use chrono::{DateTime, Local, TimeZone, Timelike, Utc};
 use eframe::egui::{self, Id, RichText, Ui};
-use scriptrunner_core::{RunAs, ScriptKind, TaskId};
+use win_scheduler_optimized_core::{RunAs, ScriptKind, TaskId};
 
 use super::{Outcome, theme, ui};
 use crate::backend::{Action, Command, Failure};
@@ -435,7 +435,7 @@ fn start_pick(ctx: &egui::Context, pick: Pick) -> Option<Picker> {
     let (sender, receiver) = mpsc::channel();
     let ctx = ctx.clone();
     let spawned = std::thread::Builder::new()
-        .name("scriptrunner-file-dialog".into())
+        .name("win-scheduler-optimized-file-dialog".into())
         .spawn(move || {
             let chosen = dialog(pick);
             // If the user has already left the editor nobody reads the answer, and that is fine.
@@ -876,7 +876,7 @@ mod tests {
     use std::time::Instant;
 
     use chrono::{FixedOffset, NaiveTime, Weekday};
-    use scriptrunner_core::{Schedule, Task, TaskOverview};
+    use win_scheduler_optimized_core::{Schedule, Task, TaskOverview};
 
     use super::*;
     use crate::backend::{ConnectionState, Reason, Update};
@@ -1353,7 +1353,7 @@ mod tests {
         assert_eq!(failure_text(&Failure::NotConnected), i18n::t(Common::NotConnected));
         assert_eq!(
             failure_text(&Failure::Remote {
-                code: scriptrunner_ipc::ErrorCode::ProtocolMismatch,
+                code: win_scheduler_optimized_ipc::ErrorCode::ProtocolMismatch,
                 message: "nome repetido".into(),
             }),
             "nome repetido"
@@ -1500,7 +1500,7 @@ mod tests {
         let ctx = egui::Context::default();
         run(&ctx, &mut view, &mut state);
         view.session.as_mut().unwrap().save_error = Some(failure_text(&Failure::Remote {
-            code: scriptrunner_ipc::ErrorCode::ProtocolMismatch,
+            code: win_scheduler_optimized_ipc::ErrorCode::ProtocolMismatch,
             message: "a tarefa já existe".into(),
         }));
         run(&ctx, &mut view, &mut state);

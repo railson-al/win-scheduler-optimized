@@ -1,7 +1,7 @@
 //! Per-execution log files, kept outside SQLite so the database stays small.
 //!
 //! One line per entry: `unix_ms <TAB> kind <TAB> text`, where `kind` is `o`
-//! (stdout), `e` (stderr) or `m` (a note from ScriptRunner itself, such as the
+//! (stdout), `e` (stderr) or `m` (a note from WinSchedulerOptimized itself, such as the
 //! start/finish banner). Entry text never contains `\n`, so the format needs no
 //! escaping and can be read back incrementally.
 
@@ -19,7 +19,7 @@ use crate::executor::{LogLine, LogStream};
 pub enum LogKind {
     Stdout,
     Stderr,
-    /// Written by ScriptRunner, not the script.
+    /// Written by WinSchedulerOptimized, not the script.
     Meta,
 }
 

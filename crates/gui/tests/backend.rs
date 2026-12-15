@@ -7,18 +7,18 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use scriptrunner_core::logs::LogKind;
-use scriptrunner_core::{ExecutionId, ExecutionStatus, Settings, Task};
-use scriptrunner_gui::backend::{
-    Action, Backend, BackendConfig, Command, ConnectionState, Failure, LogUpdate, Reason, Update,
-};
-use scriptrunner_ipc::PROTOCOL_VERSION;
-use scriptrunner_ipc::transport::{Endpoint, Listener};
-use scriptrunner_service::engine::Engine;
-use scriptrunner_service::ipc_server;
-use scriptrunner_storage::Storage;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
+use win_scheduler_optimized_core::logs::LogKind;
+use win_scheduler_optimized_core::{ExecutionId, ExecutionStatus, Settings, Task};
+use win_scheduler_optimized_gui::backend::{
+    Action, Backend, BackendConfig, Command, ConnectionState, Failure, LogUpdate, Reason, Update,
+};
+use win_scheduler_optimized_ipc::PROTOCOL_VERSION;
+use win_scheduler_optimized_ipc::transport::{Endpoint, Listener};
+use win_scheduler_optimized_service::engine::Engine;
+use win_scheduler_optimized_service::ipc_server;
+use win_scheduler_optimized_storage::Storage;
 
 const WAIT: Duration = Duration::from_secs(20);
 
@@ -39,7 +39,7 @@ impl Daemon {
         let shutdown = CancellationToken::new();
         // The engine spawns tasks of its own, so it is built inside the runtime.
         let (engine, listener) = runtime.block_on(async {
-            let storage = Storage::open(&dir.join("scriptrunner.db")).unwrap();
+            let storage = Storage::open(&dir.join("win-scheduler-optimized.db")).unwrap();
             let engine = Engine::new(storage, dir.to_path_buf()).unwrap();
             engine.startup().unwrap();
             let listener = Listener::bind(&Endpoint::for_data_dir(dir)).await.unwrap();

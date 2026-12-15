@@ -116,7 +116,7 @@ pub fn weekday_short(lang: Lang, day: Weekday) -> &'static str {
 
 fn pt_br(key: Text) -> &'static str {
     match key {
-        Text::AppTitle => "ScriptRunner",
+        Text::AppTitle => "WinSchedulerOptimized",
 
         Text::NavDashboard => "Tarefas",
         Text::NavHistory => "Histórico",
@@ -126,8 +126,8 @@ fn pt_br(key: Text) -> &'static str {
         Text::Connected => "Conectado",
         Text::DaemonDown => "Serviço parado",
         Text::RetryingIn => "nova tentativa em",
-        Text::ReasonNotRunning => "O serviço ScriptRunner não está em execução.",
-        Text::ReasonAccessDenied => "Acesso negado ao serviço. Abra o ScriptRunner como Administrador.",
+        Text::ReasonNotRunning => "O serviço WinSchedulerOptimized não está em execução.",
+        Text::ReasonAccessDenied => "Acesso negado ao serviço. Abra o WinSchedulerOptimized como Administrador.",
         Text::ReasonProtocol => "A interface e o serviço não conseguem se entender (versões incompatíveis?).",
         Text::ReasonLost => "A conexão com o serviço foi perdida.",
         Text::ReasonOther => "Não foi possível falar com o serviço.",

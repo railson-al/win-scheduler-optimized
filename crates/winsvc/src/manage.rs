@@ -11,7 +11,7 @@ use std::ptr;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
-use scriptrunner_core::SERVICE_NAME;
+use win_scheduler_optimized_core::SERVICE_NAME;
 use windows_service::service::{
     Service, ServiceAccess, ServiceAction, ServiceActionType, ServiceErrorControl, ServiceFailureActions,
     ServiceFailureResetPeriod, ServiceInfo, ServiceStartType, ServiceState, ServiceType,
@@ -32,7 +32,7 @@ use windows_sys::Win32::System::Services::{
     SERVICE_CONFIG_PRESHUTDOWN_INFO, SERVICE_PRESHUTDOWN_INFO,
 };
 
-const DISPLAY_NAME: &str = "ScriptRunner";
+const DISPLAY_NAME: &str = "WinSchedulerOptimized";
 const DESCRIPTION: &str = "Schedules and runs scripts (.py, .bat, .cmd, .ps1, .exe) and keeps their history and logs.";
 
 /// `ERROR_ACCESS_DENIED` and `ERROR_SERVICE_DOES_NOT_EXIST`.
@@ -58,11 +58,11 @@ const ADMINISTRATORS_SID: &str = "S-1-5-32-544";
 
 /// Where the service's own copy of the executable lives. `%ProgramFiles%` is
 /// writable only by administrators, which a build or download folder is not.
-const INSTALL_DIR_NAME: &str = "ScriptRunner";
-const INSTALLED_EXE_NAME: &str = "scriptrunner.exe";
+const INSTALL_DIR_NAME: &str = "WinSchedulerOptimized";
+const INSTALLED_EXE_NAME: &str = "win-scheduler-optimized.exe";
 /// The GUI is copied next to the service executable when it sits beside the source one, so a
 /// release package installs both and `target\` (or the unpacked zip) can be deleted afterwards.
-const GUI_EXE_NAME: &str = "scriptrunner-gui.exe";
+const GUI_EXE_NAME: &str = "win-scheduler-optimized-gui.exe";
 
 /// A protected DACL (`P`, no inherited entries) that SYSTEM and Administrators
 /// own completely, inherited by everything created inside (`OICI`).
@@ -102,7 +102,7 @@ impl std::fmt::Display for Status {
 pub fn install(source_executable: &Path, data_dir: &Path) -> Result<()> {
     let manager = open_manager(ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE)?;
     if status()? != Status::NotInstalled {
-        bail!("the {SERVICE_NAME} service is already installed; run `scriptrunner service uninstall` first");
+        bail!("the {SERVICE_NAME} service is already installed; run `win-scheduler-optimized service uninstall` first");
     }
     secure_data_dir(data_dir).context("restricting the data directory to SYSTEM and Administrators")?;
     let executable = install_binary(source_executable).context("copying the executable to Program Files")?;
@@ -194,7 +194,7 @@ pub fn uninstall() -> Result<()> {
     Ok(())
 }
 
-/// Copies the running executable to `%ProgramFiles%\ScriptRunner` and returns the
+/// Copies the running executable to `%ProgramFiles%\WinSchedulerOptimized` and returns the
 /// copy. The service is registered with *that* path: an executable in a folder an
 /// ordinary user can write to (Downloads, a build directory) would let them swap
 /// it for their own code, which the service then runs as SYSTEM.
@@ -540,7 +540,7 @@ fn wait_for(service: &Service, wanted: ServiceState) -> Result<()> {
         if wanted == ServiceState::Running && state == ServiceState::Stopped {
             bail!(
                 "the service stopped right after starting. The reason is in the service log under the data \
-                 directory (`service\\`); `scriptrunner service install` also re-checks the data directory \
+                 directory (`service\\`); `win-scheduler-optimized service install` also re-checks the data directory \
                  and reports what is wrong with it"
             );
         }
@@ -561,7 +561,7 @@ fn explain(err: windows_service::Error) -> anyhow::Error {
             anyhow!("access denied: run this command as Administrator")
         }
         windows_service::Error::Winapi(io) if io.raw_os_error() == Some(SERVICE_DOES_NOT_EXIST) => {
-            anyhow!("the {SERVICE_NAME} service is not installed (use `scriptrunner service install`)")
+            anyhow!("the {SERVICE_NAME} service is not installed (use `win-scheduler-optimized service install`)")
         }
         windows_service::Error::Winapi(io) if io.raw_os_error() == Some(SERVICE_EXISTS) => {
             anyhow!("the {SERVICE_NAME} service is already installed")

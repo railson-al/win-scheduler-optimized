@@ -16,11 +16,11 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use chrono::{DateTime, Utc};
-use scriptrunner_core::logs::{LogChunk, LogEntry, LogKind, format_entry};
-use scriptrunner_core::{
+use win_scheduler_optimized_core::logs::{LogChunk, LogEntry, LogKind, format_entry};
+use win_scheduler_optimized_core::{
     Execution, ExecutionId, ExecutionQuery, ExecutionStatus, Settings, Task, TaskId, TaskOverview,
 };
-use scriptrunner_ipc::StatusInfo;
+use win_scheduler_optimized_ipc::StatusInfo;
 
 use crate::backend::{Action, Command, ConnectionState, Failure, LogUpdate, Update};
 
@@ -452,7 +452,7 @@ impl HistoryState {
 pub struct StreamFilter {
     pub stdout: bool,
     pub stderr: bool,
-    /// ScriptRunner's own lines (the "started" and "finished" banners).
+    /// WinSchedulerOptimized's own lines (the "started" and "finished" banners).
     pub meta: bool,
 }
 
@@ -605,7 +605,7 @@ impl LogView {
 
 #[cfg(test)]
 mod tests {
-    use scriptrunner_ipc::PROTOCOL_VERSION;
+    use win_scheduler_optimized_ipc::PROTOCOL_VERSION;
 
     use super::*;
     use crate::backend::Reason;
@@ -638,7 +638,7 @@ mod tests {
     }
 
     fn execution(task: &Task, status: ExecutionStatus) -> Execution {
-        let mut execution = Execution::new(task, scriptrunner_core::Trigger::Manual, None);
+        let mut execution = Execution::new(task, win_scheduler_optimized_core::Trigger::Manual, None);
         execution.status = status;
         execution
     }

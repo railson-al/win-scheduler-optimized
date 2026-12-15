@@ -6,7 +6,7 @@
 
 use chrono::{Local, TimeZone};
 use eframe::egui::{self, Id, RichText};
-use scriptrunner_core::{Execution, ExecutionStatus, Schedule, TaskId, TaskOverview};
+use win_scheduler_optimized_core::{Execution, ExecutionStatus, Schedule, TaskId, TaskOverview};
 
 use super::{Outcome, theme, ui};
 use crate::backend::{Command, ConnectionState};
@@ -400,8 +400,8 @@ fn table_row(
 #[cfg(test)]
 mod tests {
     use chrono::{DateTime, Duration, NaiveTime, Utc};
-    use scriptrunner_core::{Task, Trigger};
-    use scriptrunner_ipc::PROTOCOL_VERSION;
+    use win_scheduler_optimized_core::{Task, Trigger};
+    use win_scheduler_optimized_ipc::PROTOCOL_VERSION;
 
     use super::*;
     use crate::views::testing;

@@ -1,4 +1,4 @@
-//! Windows service plumbing for ScriptRunner: the Service Control Manager (SCM)
+//! Windows service plumbing for WinSchedulerOptimized: the Service Control Manager (SCM)
 //! dispatcher and its control handler. Install, uninstall and the rest of the
 //! service management live next to it (`manage`, added with the CLI commands).
 //!
@@ -15,8 +15,8 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
-use scriptrunner_core::SERVICE_NAME;
 use tokio_util::sync::CancellationToken;
+use win_scheduler_optimized_core::SERVICE_NAME;
 use windows_service::service::{
     ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceState, ServiceStatus, ServiceType,
 };
@@ -67,7 +67,7 @@ pub fn run(body: ServiceBody) -> Result<()> {
         Ok(()) => {}
         Err(windows_service::Error::Winapi(err)) if err.raw_os_error() == Some(NOT_STARTED_BY_SCM) => {
             bail!(
-                "this command is only for the Windows Service Control Manager; to run in a console use `scriptrunner daemon`"
+                "this command is only for the Windows Service Control Manager; to run in a console use `win-scheduler-optimized daemon`"
             )
         }
         Err(err) => return Err(err).context("connecting to the Service Control Manager"),
@@ -115,7 +115,7 @@ fn run_service() -> Result<()> {
     let (done_tx, done_rx) = mpsc::channel::<Result<()>>();
     let worker_token = token.clone();
     let spawned = std::thread::Builder::new()
-        .name("scriptrunner-service".into())
+        .name("win-scheduler-optimized-service".into())
         .spawn(move || {
             let result = body(
                 worker_token,

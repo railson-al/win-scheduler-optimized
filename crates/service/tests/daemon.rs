@@ -4,12 +4,12 @@
 
 use std::time::Duration;
 
-use scriptrunner_ipc::client::{Client, ClientError};
-use scriptrunner_ipc::transport::Endpoint;
-use scriptrunner_service::daemon;
 use tokio::sync::oneshot;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
+use win_scheduler_optimized_ipc::client::{Client, ClientError};
+use win_scheduler_optimized_ipc::transport::Endpoint;
+use win_scheduler_optimized_service::daemon;
 
 struct Running {
     shutdown: CancellationToken,
@@ -46,7 +46,7 @@ async fn starts_serves_and_stops_when_cancelled() {
     let client = Client::connect(&endpoint).await.unwrap();
     assert_eq!(
         client.status().await.unwrap().protocol_version,
-        scriptrunner_ipc::PROTOCOL_VERSION
+        win_scheduler_optimized_ipc::PROTOCOL_VERSION
     );
 
     daemon.shutdown.cancel();

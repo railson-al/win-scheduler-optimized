@@ -8,7 +8,7 @@
 use std::fmt::Display;
 
 use chrono::{DateTime, Duration, Local, NaiveTime, TimeZone, Timelike, Utc};
-use scriptrunner_core::{ExecutionStatus, Schedule, Trigger};
+use win_scheduler_optimized_core::{ExecutionStatus, Schedule, Trigger};
 
 use crate::backend::{ConnectionState, Reason};
 use crate::i18n::{self, Lang, Text, t};
@@ -322,7 +322,7 @@ mod tests {
         );
         assert_eq!(
             connection_summary(&down(Reason::NotRunning, 4)),
-            "Serviço parado: O serviço ScriptRunner não está em execução. nova tentativa em 4 s."
+            "Serviço parado: O serviço WinSchedulerOptimized não está em execução. nova tentativa em 4 s."
         );
         assert!(connection_summary(&down(Reason::Protocol("speaks 9".into()), 1)).contains("(speaks 9)"));
         // Never "0 s": a sub-second wait reads as one second.

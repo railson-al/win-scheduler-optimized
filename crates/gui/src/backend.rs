@@ -31,14 +31,14 @@ use std::sync::Arc;
 use std::sync::mpsc as std_mpsc;
 use std::time::Duration;
 
-use scriptrunner_core::logs::LogChunk;
-use scriptrunner_core::{Execution, ExecutionId, ExecutionQuery, Settings, Task, TaskId, TaskOverview};
-use scriptrunner_ipc::client::{Client, ClientError, LOG_CHUNK_BYTES};
-use scriptrunner_ipc::transport::{Endpoint, TransportError};
-use scriptrunner_ipc::{ErrorCode, Event, StatusInfo};
 use tokio::sync::{Mutex, broadcast, mpsc};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior, interval_at, sleep, sleep_until, timeout};
+use win_scheduler_optimized_core::logs::LogChunk;
+use win_scheduler_optimized_core::{Execution, ExecutionId, ExecutionQuery, Settings, Task, TaskId, TaskOverview};
+use win_scheduler_optimized_ipc::client::{Client, ClientError, LOG_CHUNK_BYTES};
+use win_scheduler_optimized_ipc::transport::{Endpoint, TransportError};
+use win_scheduler_optimized_ipc::{ErrorCode, Event, StatusInfo};
 
 /// Timings. The defaults are for real use; tests shrink them.
 #[derive(Debug, Clone)]
@@ -305,7 +305,7 @@ impl Backend {
     ) -> io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
-            .thread_name("scriptrunner-io")
+            .thread_name("win-scheduler-optimized-io")
             .enable_all()
             .build()?;
         let (commands, command_rx) = mpsc::unbounded_channel();
@@ -315,7 +315,7 @@ impl Backend {
             repaint: Arc::new(repaint),
         };
         std::thread::Builder::new()
-            .name("scriptrunner-backend".into())
+            .name("win-scheduler-optimized-backend".into())
             .spawn(move || {
                 runtime.block_on(supervise(endpoint, config, command_rx, sink));
                 // The UI is gone; do not wait for calls still in flight.

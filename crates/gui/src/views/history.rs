@@ -10,7 +10,7 @@
 
 use chrono::{DateTime, Duration, Local, TimeZone, Utc};
 use eframe::egui;
-use scriptrunner_core::{Execution, ExecutionStatus, TaskId, TaskOverview};
+use win_scheduler_optimized_core::{Execution, ExecutionStatus, TaskId, TaskOverview};
 
 use super::{Outcome, theme, ui};
 use crate::backend::{Command, Failure};
@@ -398,7 +398,7 @@ fn clear_dialog(ctx: &egui::Context, memo: &mut Memo, outcome: &mut Outcome) {
 #[cfg(test)]
 mod tests {
     use chrono::FixedOffset;
-    use scriptrunner_core::{Task, Trigger};
+    use win_scheduler_optimized_core::{Task, Trigger};
 
     use super::*;
     use crate::views::testing;
@@ -517,7 +517,7 @@ mod tests {
     fn failure_texts_name_the_daemon_message_or_say_there_is_no_connection() {
         assert_eq!(failure_text(&Failure::NotConnected), common(Common::NotConnected));
         let remote = failure_text(&Failure::Remote {
-            code: scriptrunner_ipc::ErrorCode::NotFound,
+            code: win_scheduler_optimized_ipc::ErrorCode::NotFound,
             message: "tarefa não existe".into(),
         });
         assert!(remote.starts_with(t(Text::LoadFailed)) && remote.ends_with("tarefa não existe"));
@@ -633,7 +633,7 @@ mod tests {
         draw(&mut state, None);
 
         state.history.failure = Some(Failure::Remote {
-            code: scriptrunner_ipc::ErrorCode::NotFound,
+            code: win_scheduler_optimized_ipc::ErrorCode::NotFound,
             message: "sem histórico".into(),
         });
         draw(&mut state, None);

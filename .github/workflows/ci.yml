@@ -48,12 +48,12 @@ jobs:
       - name: The GUI has no SQLite in production
         shell: bash
         run: |
-          if cargo tree -p scriptrunner-gui -e normal,build | grep -q rusqlite; then
-            echo "scriptrunner-gui depends on rusqlite outside of its tests"
+          if cargo tree -p win-scheduler-optimized-gui -e normal,build | grep -q rusqlite; then
+            echo "win-scheduler-optimized-gui depends on rusqlite outside of its tests"
             exit 1
           fi
 
-      # Plan D15: only scriptrunner-gui.exe asks for elevation (requireAdministrator in its manifest). The
+      # Plan D15: only win-scheduler-optimized-gui.exe asks for elevation (requireAdministrator in its manifest). The
       # other executables must not, or `cargo test` would fail with error 740 for a developer who is not
       # elevated (the CI runner is, so only this check can notice it). The manifest is plain XML text inside
       # the .exe, so a byte search is enough.
@@ -62,7 +62,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          cargo build -p scriptrunner-gui
+          cargo build -p win-scheduler-optimized-gui
           if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit code $LASTEXITCODE" }
 
           # The manifest is XML text, normally UTF-8; UTF-16 is searched too so that a manifest in another
@@ -75,24 +75,24 @@ jobs:
             return $false
           }
 
-          $gui = 'target\debug\scriptrunner-gui.exe'
+          $gui = 'target\debug\win-scheduler-optimized-gui.exe'
           if (-not (Has-Manifest $gui)) {
             throw "$gui does not embed requireAdministrator in its manifest"
           }
           Write-Host "$gui asks for elevation"
 
           # The test executables of the GUI crate and the CLI. `ui-*` and `backend-*` are its integration
-          # tests, `scriptrunner_gui-*` its unit tests (hashes follow the dash).
-          $others = @('target\debug\scriptrunner.exe') +
+          # tests, `win_scheduler_optimized_gui-*` its unit tests (hashes follow the dash).
+          $others = @('target\debug\win-scheduler-optimized.exe') +
             (Get-ChildItem 'target\debug\deps' -File |
-              Where-Object { $_.Name -match '^(ui|backend|scriptrunner_gui)-[0-9a-f]+\.exe$' } |
+              Where-Object { $_.Name -match '^(ui|backend|win_scheduler_optimized_gui)-[0-9a-f]+\.exe$' } |
               ForEach-Object { $_.FullName })
           if ($others.Count -lt 3) {
             throw "expected the CLI and the GUI test executables, found: $($others -join ', ')"
           }
           foreach ($exe in $others) {
             if (Has-Manifest $exe) {
-              throw "$exe asks for elevation, and only scriptrunner-gui.exe should"
+              throw "$exe asks for elevation, and only win-scheduler-optimized-gui.exe should"
             }
             Write-Host "$exe does not ask for elevation"
           }
@@ -116,14 +116,14 @@ jobs:
       # bash is used so that a failing cargo build fails the step (bash runs with -e).
       - name: Build
         shell: bash
-        run: cargo build -p scriptrunner-service
+        run: cargo build -p win-scheduler-optimized-service
 
-      # Runs against the default data directory (%ProgramData%\ScriptRunner); SCRIPTRUNNER_DATA_DIR is not set.
+      # Runs against the default data directory (%ProgramData%\WinSchedulerOptimized); WIN_SCHEDULER_OPTIMIZED_DATA_DIR is not set.
       - name: Exercise the service
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = 'target\debug\scriptrunner.exe'
+          $exe = 'target\debug\win-scheduler-optimized.exe'
 
           # PowerShell does not stop on native command failures, so every call goes through Run:
           # it echoes the output and throws on a non-zero exit code.
@@ -131,7 +131,7 @@ jobs:
             $out = & $exe @args | Out-String
             Write-Host $out
             if ($LASTEXITCODE -ne 0) {
-              throw "scriptrunner $($args -join ' ') failed with exit code $LASTEXITCODE"
+              throw "win-scheduler-optimized $($args -join ' ') failed with exit code $LASTEXITCODE"
             }
             return $out
           }
@@ -148,8 +148,8 @@ jobs:
 
           # The installed binary must be in Program Files. Only the service is built in this job, so the GUI
           # is not checked here.
-          if (-not (Test-Path "$env:ProgramFiles\ScriptRunner\scriptrunner.exe")) {
-            throw "$env:ProgramFiles\ScriptRunner\scriptrunner.exe does not exist after install"
+          if (-not (Test-Path "$env:ProgramFiles\WinSchedulerOptimized\win-scheduler-optimized.exe")) {
+            throw "$env:ProgramFiles\WinSchedulerOptimized\win-scheduler-optimized.exe does not exist after install"
           }
 
           # 2. start, then the service must be running
@@ -157,26 +157,26 @@ jobs:
           Assert-Contains (Run service status) 'running'
 
           # 3. add and run a script through the running service
-          New-Item -ItemType Directory -Force -Path C:\sr-ci | Out-Null
-          Set-Content -Path C:\sr-ci\hello.bat -Encoding ascii -Value @('@echo off', 'echo hello-from-ci')
-          Run add Hello C:\sr-ci\hello.bat | Out-Null
+          New-Item -ItemType Directory -Force -Path C:\wso-ci | Out-Null
+          Set-Content -Path C:\wso-ci\hello.bat -Encoding ascii -Value @('@echo off', 'echo hello-from-ci')
+          Run add Hello C:\wso-ci\hello.bat | Out-Null
           Assert-Contains (Run list) 'Hello'
           Assert-Contains (Run run Hello) 'hello-from-ci'
 
           # 4. permissions on the data directory: no broad groups, SYSTEM and Administrators present
-          $acl = icacls "$env:ProgramData\ScriptRunner" | Out-String
+          $acl = icacls "$env:ProgramData\WinSchedulerOptimized" | Out-String
           if ($LASTEXITCODE -ne 0) {
             throw "icacls failed with exit code $LASTEXITCODE"
           }
           Write-Host $acl
           foreach ($bad in @('BUILTIN\Users', 'Everyone', 'Authenticated Users')) {
             if ($acl.Contains($bad)) {
-              throw "ScriptRunner data directory grants access to '$bad'"
+              throw "WinSchedulerOptimized data directory grants access to '$bad'"
             }
           }
           foreach ($good in @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')) {
             if (-not $acl.Contains($good)) {
-              throw "ScriptRunner data directory does not grant access to '$good'"
+              throw "WinSchedulerOptimized data directory does not grant access to '$good'"
             }
           }
 
@@ -189,10 +189,10 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          $exe = 'target\debug\scriptrunner.exe'
+          $exe = 'target\debug\win-scheduler-optimized.exe'
           try {
             & $exe service uninstall
           } catch {
             Write-Host "service uninstall skipped: $_"
           }
-          Remove-Item -Recurse -Force C:\sr-ci, "$env:ProgramData\ScriptRunner" -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force C:\wso-ci, "$env:ProgramData\WinSchedulerOptimized" -ErrorAction SilentlyContinue

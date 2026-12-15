@@ -4,17 +4,17 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Local, Utc};
-use scriptrunner_core::executor::{self, LogLine, RunOutcome};
-use scriptrunner_core::logs::{self, LogChunk, LogEntry, LogWriter};
-use scriptrunner_core::{
-    CoreError, Execution, ExecutionId, ExecutionQuery, ExecutionStatus, RunAs, Settings, Task, TaskId, TaskOverview,
-    Trigger,
-};
-use scriptrunner_storage::{ScheduledSlot, Storage, StorageError};
 use thiserror::Error;
 use tokio::sync::{Notify, Semaphore, SemaphorePermit, broadcast, mpsc};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
+use win_scheduler_optimized_core::executor::{self, LogLine, RunOutcome};
+use win_scheduler_optimized_core::logs::{self, LogChunk, LogEntry, LogWriter};
+use win_scheduler_optimized_core::{
+    CoreError, Execution, ExecutionId, ExecutionQuery, ExecutionStatus, RunAs, Settings, Task, TaskId, TaskOverview,
+    Trigger,
+};
+use win_scheduler_optimized_storage::{ScheduledSlot, Storage, StorageError};
 
 /// The scheduler never sleeps longer than this, so edits made by another
 /// process and wall-clock jumps (suspend/resume, NTP) are noticed promptly.
@@ -687,9 +687,9 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use chrono::Duration as ChronoDuration;
-    use scriptrunner_core::Schedule;
-    use scriptrunner_core::logs::LogKind;
     use tempfile::TempDir;
+    use win_scheduler_optimized_core::Schedule;
+    use win_scheduler_optimized_core::logs::LogKind;
 
     use super::*;
 

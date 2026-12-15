@@ -1,8 +1,8 @@
 # Plano de desenvolvimento: Leva 3 (interface gráfica)
 
-Contexto: motor, IPC local e serviço do Windows (levas 0 a 2) estão prontos e commitados. A CLI `scriptrunner` já é
+Contexto: motor, IPC local e serviço do Windows (levas 0 a 2) estão prontos e commitados. A CLI `win-scheduler-optimized` já é
 cliente do daemon por IPC. Falta a GUI: um painel para cadastrar, agendar, executar e monitorar scripts sem
-digitar comandos. A GUI é **só mais um cliente** do daemon, usando o mesmo `scriptrunner-ipc::client::Client`.
+digitar comandos. A GUI é **só mais um cliente** do daemon, usando o mesmo `win-scheduler-optimized-ipc::client::Client`.
 
 Legenda de responsável:
 - **Haiku**: subtarefa mecânica ou de pesquisa, com especificação fechada. Eu reviso antes de integrar.
@@ -20,7 +20,7 @@ Tomadas pelo usuário:
   vivo e configurações. Tudo o que o protocolo e a CLI já oferecem.
 - **Sem ícone de bandeja na v1.** Janela comum. O serviço já roda sem sessão aberta, então a GUI é um painel que se
   abre quando preciso.
-- **Binário separado** (`scriptrunner-gui`), sem SQLite, falando só com o crate `ipc`. O `scriptrunner.exe` e o
+- **Binário separado** (`win-scheduler-optimized-gui`), sem SQLite, falando só com o crate `ipc`. O `win-scheduler-optimized.exe` e o
   serviço não carregam dependência gráfica.
 - **Idioma:** pt-BR, com os textos numa tabela central, para acrescentar inglês depois sem refatorar.
 
@@ -75,8 +75,8 @@ Como tudo isso muda `PROTOCOL_VERSION`, vai **junto, numa única subida** do nú
 ## Estrutura
 
 ```
-crates/gui/                      novo crate (bin: scriptrunner-gui)
-  Cargo.toml                     eframe, tokio, scriptrunner-core, scriptrunner-ipc, rfd; sem rusqlite
+crates/gui/                      novo crate (bin: win-scheduler-optimized-gui)
+  Cargo.toml                     eframe, tokio, win-scheduler-optimized-core, win-scheduler-optimized-ipc, rfd; sem rusqlite
   build.rs                       cfg(windows): embute o manifesto requireAdministrator
   src/main.rs                    janela, runtime tokio, ligação UI <-> backend
   src/backend.rs                 thread do tokio: Client, reconexão, comandos e eventos
@@ -149,11 +149,11 @@ executores no mesmo arquivo. A 3.4 define a API que as telas consomem, então o 
   de interface com `egui_kittest`, com `clippy -D warnings` e `fmt` limpos.
 - CI em ubuntu e windows: o crate `gui` compila e testa. No Windows o job confere o manifesto no `.exe`.
 - O crate `gui` **não** puxa `rusqlite` no código de produção (conferir com
-  `cargo tree -p scriptrunner-gui -e normal,build`; sem o `-e`, o `cargo tree` também lista as dependências de
+  `cargo tree -p win-scheduler-optimized-gui -e normal,build`; sem o `-e`, o `cargo tree` também lista as dependências de
   teste, e os testes do backend usam o `service` e o `storage` de propósito).
 
 **Manual no Windows (só você consegue confirmar)**
-1. Abrir `scriptrunner-gui.exe` por duplo clique: o UAC aparece e, depois de aceitar, a janela abre.
+1. Abrir `win-scheduler-optimized-gui.exe` por duplo clique: o UAC aparece e, depois de aceitar, a janela abre.
 2. A janela também abre numa sessão RDP e numa VM sem GPU (valida a decisão D14).
 3. Com o serviço parado, a barra mostra "daemon parado"; ao iniciar o serviço, a GUI reconecta sozinha e a lista aparece.
 4. Criar uma tarefa `.bat` com caminho com espaços e agenda de 1 minuto: aparece no painel, dispara sozinha, e o log
@@ -185,7 +185,7 @@ executores no mesmo arquivo. A 3.4 define a API que as telas consomem, então o 
 
 | # | Ponto | Observação |
 |---|---|---|
-| R1 | Botão "iniciar serviço" na barra quando o daemon está parado | A GUI já roda elevada, então poderia chamar `scriptrunner-winsvc`. Fica fora da v1 para não ampliar o código de Windows a validar |
+| R1 | Botão "iniciar serviço" na barra quando o daemon está parado | A GUI já roda elevada, então poderia chamar `win-scheduler-optimized-winsvc`. Fica fora da v1 para não ampliar o código de Windows a validar |
 | R2 | `Task::duplicate` grava `"(cópia)"` fixo no `core` | Com a tabela de textos da GUI, o certo seria a GUI nomear a cópia. Hoje funciona em pt-BR; decidir ao acrescentar um segundo idioma |
 | R3 | Nomes de tarefa repetidos | O painel trabalha por id, mas a CLI escolhe o primeiro por nome. Decidir se o nome deve ser único (não verifiquei se o banco impede) |
 | R4 | Q1 a Q6 da leva 2 | Continuam pendentes; Q5 (testes de transporte com o serviço instalado) atrapalha quem desenvolve a GUI no Windows |
@@ -218,8 +218,8 @@ O que mudou em relação ao desenho acima:
 - **P6:** `usize` virou `u32` e `u64` no fio. **O timeout de ociosidade não foi feito** de propósito: uma GUI
   inscrita nos eventos fica ociosa por horas de forma legítima, e o pipe só aceita administradores.
 - **P7 (já conhecida):** o caminho do socket Unix acima de ~108 bytes atrapalhou o teste de ponta a ponta no
-  scratchpad. Continua pendente e só afeta desenvolvimento no Linux com `SCRIPTRUNNER_DATA_DIR` longo.
-- Pequeno: `print!` da CLI entra em pânico com `Broken pipe` quando a saída é cortada (`scriptrunner logs ... | head`).
+  scratchpad. Continua pendente e só afeta desenvolvimento no Linux com `WIN_SCHEDULER_OPTIMIZED_DATA_DIR` longo.
+- Pequeno: `print!` da CLI entra em pânico com `Broken pipe` quando a saída é cortada (`win-scheduler-optimized logs ... | head`).
   Já existia; não mexi.
 
 ### 3.1 Spike do backend gráfico: concluída, decisão `wgpu`
@@ -242,16 +242,16 @@ Não confirmei se a janela do spike foi vista desenhando; só que o adaptador fo
 Feitas **antes** do resultado do spike, com `wgpu` provisório (a escolha é só uma feature do Cargo e não muda a
 lógica). Verificado: fmt limpo, `clippy -D warnings` no Linux e no alvo Windows, testes verdes (11 do `gui` em
 módulos puros, 11 de integração do backend contra um daemon real, 5 novos no `core`), oito rodadas seguidas dos
-testes do backend sem falha. **Não verificado:** a janela em si (nunca abri o `scriptrunner-gui` com tela), o
+testes do backend sem falha. **Não verificado:** a janela em si (nunca abri o `win-scheduler-optimized-gui` com tela), o
 manifesto de elevação (nenhum build MSVC rodou) e tudo no Windows.
 
 O que existe:
 
-- **D20:** `core::paths::data_dir(explicit)` resolve a pasta de dados (argumento, depois `SCRIPTRUNNER_DATA_DIR`,
+- **D20:** `core::paths::data_dir(explicit)` resolve a pasta de dados (argumento, depois `WIN_SCHEDULER_OPTIMIZED_DATA_DIR`,
   depois o padrão da plataforma). O serviço usa a mesma função; a GUI também.
-- **Crate `gui` virou lib + binário.** `scriptrunner-gui` é a aplicação (na época, esqueleto: barra de status e
+- **Crate `gui` virou lib + binário.** `win-scheduler-optimized-gui` é a aplicação (na época, esqueleto: barra de status e
   lista de tarefas); o `graphics-spike` da 3.1 existiu aqui e foi removido depois da decisão da D14. O
-  manifesto `requireAdministrator` (`build.rs`, só para o `scriptrunner-gui`, só MSVC) usa
+  manifesto `requireAdministrator` (`build.rs`, só para o `win-scheduler-optimized-gui`, só MSVC) usa
   `/MANIFEST:EMBED` e `/MANIFESTUAC`; **a sintaxe das aspas desse argumento é de memória** e a 3.11 (conferir o
   `.exe` no CI do Windows) é quem confirma. No alvo GNU, usado só para checar tipos daqui, avisa e não embute.
 - **`i18n.rs`:** enum `Text` e um `match` por idioma; acrescentar inglês é uma função nova e o compilador aponta o
@@ -355,7 +355,7 @@ Pontos que ficaram para decidir ou medir:
 
 ### Executar na sessão do usuário (`RunAs::UserSession`): código pronto, falta rodar no Windows
 
-Nasceu de um teste real: um robô com `headless=False` rodava pelo ScriptRunner, o log mostrava a execução, e nenhum
+Nasceu de um teste real: um robô com `headless=False` rodava pelo WinSchedulerOptimized, o log mostrava a execução, e nenhum
 navegador aparecia. O serviço é LocalSystem na **sessão 0**, que desde o Vista não tem área de trabalho: o navegador
 abre numa tela invisível, e o script ainda vê o perfil do SYSTEM (sem OneDrive, sem unidades mapeadas, sem logins
 salvos do usuário). Já constava como limitação conhecida da Leva 2.
@@ -375,7 +375,7 @@ salvos do usuário). Já constava como limitação conhecida da Leva 2.
 - **Parte pura testada no Linux** (`executor/winlaunch.rs`, 12 testes): aspas no formato do `CreateProcess`, linha de
   comando de `.bat`, leitura e montagem do bloco de ambiente, busca do programa no `PATH` com `PATHEXT`.
 - **Motor e CLI:** `executor::spawn_as(task.run_as, ..)`; o log diz `started (in the user's session): ...`;
-  `scriptrunner add ... --user-session`. **GUI:** caixa "Executar na sessão do usuário logado (janela visível)" no
+  `win-scheduler-optimized add ... --user-session`. **GUI:** caixa "Executar na sessão do usuário logado (janela visível)" no
   editor, com a explicação.
 - **Verificado:** fmt, `clippy -D warnings` no Linux e no alvo Windows (o `unsafe` passa na checagem de tipos),
   58 testes do `core`, 14 do `storage`, 188 do `gui`. **Não verificado: nada disso foi executado no Windows.**
@@ -393,17 +393,17 @@ salvos do usuário). Já constava como limitação conhecida da Leva 2.
 # PowerShell como Administrador, na pasta do projeto
 git pull
 cargo build --workspace
-.\target\debug\scriptrunner.exe service stop
-.\target\debug\scriptrunner.exe service uninstall
-.\target\debug\scriptrunner.exe service install
-.\target\debug\scriptrunner.exe service start
+.\target\debug\win-scheduler-optimized.exe service stop
+.\target\debug\win-scheduler-optimized.exe service uninstall
+.\target\debug\win-scheduler-optimized.exe service install
+.\target\debug\win-scheduler-optimized.exe service start
 ```
 
 Depois, no PowerShell **sem** elevação, com você logado, uma tarefa de teste que só abre o bloco de notas:
 
 ```powershell
-.\target\debug\scriptrunner.exe add "Bloco" "C:\Windows\System32\notepad.exe" --user-session
-.\target\debug\scriptrunner.exe run Bloco
+.\target\debug\win-scheduler-optimized.exe add "Bloco" "C:\Windows\System32\notepad.exe" --user-session
+.\target\debug\win-scheduler-optimized.exe run Bloco
 ```
 
 O Bloco de Notas deve aparecer na sua tela. Em seguida, o robô real, marcando a caixa no editor da GUI.
@@ -412,7 +412,7 @@ O Bloco de Notas deve aparecer na sua tela. Em seguida, o robô real, marcando a
 
 Verificado: fmt, `clippy -D warnings` no Linux e no alvo Windows, `cargo test --workspace` inteiro verde (192 testes
 unitários do `gui`, 11 do backend, **13 de interface novos**), seis rodadas seguidas dos de interface sem falha,
-`cargo tree -p scriptrunner-gui -e normal,build` sem `rusqlite` e um único `egui` 0.37 na árvore. **Não verificado:**
+`cargo tree -p win-scheduler-optimized-gui -e normal,build` sem `rusqlite` e um único `egui` 0.37 na árvore. **Não verificado:**
 o passo do CI que confere o manifesto (PowerShell, nunca rodou: não há `pwsh` aqui) e nada da janela no Windows.
 
 - **3.10:** `crates/gui/tests/ui.rs`, com `egui_kittest` 0.37.0 sem features (sem `wgpu` nem `snapshot`: o CI não tem
@@ -438,12 +438,12 @@ o passo do CI que confere o manifesto (PowerShell, nunca rodou: não há `pwsh` 
   de passos; esses testes usam `run_steps(3)`.
 - **3.11:** o `test` do CI já compilava e testava a GUI em ubuntu e windows (verde nos últimos cinco commits). Entraram
   dois passos: `cargo tree` sem `rusqlite` (nas duas) e, no Windows, uma busca de bytes por `requireAdministrator`
-  que exige o texto em `scriptrunner-gui.exe` e **proíbe** em `scriptrunner.exe` e nos executáveis de teste
-  (`ui-*`, `backend-*`, `scriptrunner_gui-*`): o runner é elevado e não perceberia um executável de teste que exigisse
+  que exige o texto em `win-scheduler-optimized-gui.exe` e **proíbe** em `win-scheduler-optimized.exe` e nos executáveis de teste
+  (`ui-*`, `backend-*`, `win_scheduler_optimized_gui-*`): o runner é elevado e não perceberia um executável de teste que exigisse
   elevação (erro 740 para quem não está elevado). **Resultado do primeiro CI (04/12/2026):** a sintaxe do
-  `/MANIFESTUAC` em `build.rs` está certa, `scriptrunner-gui.exe` embute `requireAdministrator` (D15 confirmada em
+  `/MANIFESTUAC` em `build.rs` está certa, `win-scheduler-optimized-gui.exe` embute `requireAdministrator` (D15 confirmada em
   build MSVC) e a CLI e o `backend-*.exe` não. A checagem pegou um erro real: o executável de teste do `[[bin]]`
-  (`scriptrunner_gui-*.exe`, vazio, o `main.rs` não tem testes) também recebia o manifesto, e pediria elevação no
+  (`win_scheduler_optimized_gui-*.exe`, vazio, o `main.rs` não tem testes) também recebia o manifesto, e pediria elevação no
   `cargo test` de quem não está elevado. Corrigido com `test = false` no `[[bin]]` do `Cargo.toml`.
 - **3.12:** README com a seção *Usar a GUI* (como abrir, por que o UAC aparece, telas, wgpu sem GPU), o checklist
   manual de 13 itens (os 11 do plano, mais a conferência do "Excluir" e dos diálogos de arquivo) e o estado atual

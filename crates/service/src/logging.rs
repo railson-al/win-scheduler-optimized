@@ -14,7 +14,7 @@ use tracing_appender::non_blocking::{NonBlocking, WorkerGuard};
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::EnvFilter;
 
-const LOG_PREFIX: &str = "scriptrunner-service";
+const LOG_PREFIX: &str = "win-scheduler-optimized-service";
 const LOG_SUFFIX: &str = "log";
 const KEPT_LOG_FILES: usize = 14;
 const EMERGENCY_FILE: &str = "startup-error.log";

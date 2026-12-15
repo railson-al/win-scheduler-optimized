@@ -57,23 +57,23 @@ jobs:
             return $false
           }
 
-          $gui = 'target\release\scriptrunner-gui.exe'
+          $gui = 'target\release\win-scheduler-optimized-gui.exe'
           if (-not (Test-Path $gui)) { throw "$gui was not built" }
           if (-not (Has-Manifest $gui)) {
             throw "$gui does not embed requireAdministrator in its manifest"
           }
           Write-Host "$gui asks for elevation"
 
-          $service = 'target\release\scriptrunner.exe'
+          $service = 'target\release\win-scheduler-optimized.exe'
           if (-not (Test-Path $service)) { throw "$service was not built" }
           if (Has-Manifest $service) {
-            throw "$service asks for elevation, and only scriptrunner-gui.exe should"
+            throw "$service asks for elevation, and only win-scheduler-optimized-gui.exe should"
           }
           Write-Host "$service does not ask for elevation"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: scriptrunner-package
+          name: win-scheduler-optimized-package
           path: |
             dist/*.zip
             dist/*.sha256
@@ -87,7 +87,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: scriptrunner-package
+          name: win-scheduler-optimized-package
           path: pkg
 
       # Cleanup runs even when earlier steps fail. Uninstall may fail if the package was never installed.
@@ -99,19 +99,19 @@ jobs:
           # The zip holds the package at its root: install.ps1 installs the service from the folder it sits in.
           $zips = @(Get-ChildItem pkg -Filter *.zip)
           if ($zips.Count -ne 1) { throw "expected one zip in pkg, found $($zips.Count)" }
-          Remove-Item -Recurse -Force C:\sr-pkg -ErrorAction SilentlyContinue
-          Expand-Archive -Path $zips[0].FullName -DestinationPath C:\sr-pkg -Force
+          Remove-Item -Recurse -Force C:\wso-pkg -ErrorAction SilentlyContinue
+          Expand-Archive -Path $zips[0].FullName -DestinationPath C:\wso-pkg -Force
 
-          powershell -ExecutionPolicy Bypass -File C:\sr-pkg\install.ps1
+          powershell -ExecutionPolicy Bypass -File C:\wso-pkg\install.ps1
           if ($LASTEXITCODE -ne 0) { throw "install.ps1 failed with exit code $LASTEXITCODE" }
 
-          $programs = "$env:ProgramFiles\ScriptRunner"
-          foreach ($file in @('scriptrunner.exe', 'scriptrunner-gui.exe')) {
+          $programs = "$env:ProgramFiles\WinSchedulerOptimized"
+          foreach ($file in @('win-scheduler-optimized.exe', 'win-scheduler-optimized-gui.exe')) {
             if (-not (Test-Path (Join-Path $programs $file))) {
               throw "$file was not installed to $programs"
             }
           }
-          $shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\ScriptRunner.lnk"
+          $shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\WinSchedulerOptimized.lnk"
           if (-not (Test-Path $shortcut)) { throw "Start Menu shortcut $shortcut was not created" }
           Write-Host "Installed to $programs with a Start Menu shortcut"
 
@@ -121,13 +121,13 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = "$env:ProgramFiles\ScriptRunner\scriptrunner.exe"
+          $exe = "$env:ProgramFiles\WinSchedulerOptimized\win-scheduler-optimized.exe"
 
           function Run {
             $out = & $exe @args | Out-String
             Write-Host $out
             if ($LASTEXITCODE -ne 0) {
-              throw "scriptrunner $($args -join ' ') failed with exit code $LASTEXITCODE"
+              throw "win-scheduler-optimized $($args -join ' ') failed with exit code $LASTEXITCODE"
             }
             return $out
           }
@@ -142,25 +142,57 @@ jobs:
           Assert-Contains (Run service status) 'running'
 
           # Add and run a script through the running service.
-          New-Item -ItemType Directory -Force -Path C:\sr-ci | Out-Null
-          Set-Content -Path C:\sr-ci\hello.bat -Encoding ascii -Value @('@echo off', 'echo hello-from-pkg')
-          Run add Hello C:\sr-ci\hello.bat | Out-Null
+          New-Item -ItemType Directory -Force -Path C:\wso-ci | Out-Null
+          Set-Content -Path C:\wso-ci\hello.bat -Encoding ascii -Value @('@echo off', 'echo hello-from-pkg')
+          Run add Hello C:\wso-ci\hello.bat | Out-Null
           Assert-Contains (Run run Hello) 'hello-from-pkg'
+
+      # Turns the installation above into one with the product's old name (ScriptRunner), then installs the
+      # package over it: the task must survive, and nothing with the old name may be left.
+      - name: Migrate an installation with the old name
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "$env:ProgramFiles\WinSchedulerOptimized\win-scheduler-optimized.exe"
+          $oldPrograms = "$env:ProgramFiles\ScriptRunner"
+          $oldData = "$env:ProgramData\ScriptRunner"
+
+          powershell -ExecutionPolicy Bypass -File C:\wso-pkg\uninstall.ps1
+          if ($LASTEXITCODE -ne 0) { throw "uninstall.ps1 failed with exit code $LASTEXITCODE" }
+
+          Move-Item "$env:ProgramData\WinSchedulerOptimized" $oldData
+          Get-ChildItem $oldData -Filter 'win-scheduler-optimized.db*' |
+            Rename-Item -NewName { $_.Name -replace '^win-scheduler-optimized', 'scriptrunner' }
+          if (-not (Test-Path "$oldData\scriptrunner.db")) { throw 'the old database was not set up' }
+          New-Item -ItemType Directory $oldPrograms | Out-Null
+          Copy-Item C:\wso-pkg\win-scheduler-optimized.exe "$oldPrograms\scriptrunner.exe"
+          New-Service -Name ScriptRunner -BinaryPathName "`"$oldPrograms\scriptrunner.exe`" service run --data-dir $oldData" | Out-Null
+
+          powershell -ExecutionPolicy Bypass -File C:\wso-pkg\install.ps1
+          if ($LASTEXITCODE -ne 0) { throw "install.ps1 failed with exit code $LASTEXITCODE" }
+
+          $tasks = & $exe list | Out-String
+          Write-Host $tasks
+          if (-not $tasks.Contains('Hello')) { throw 'the task was lost in the migration' }
+          if (Get-Service ScriptRunner -ErrorAction SilentlyContinue) { throw 'the old service still exists' }
+          foreach ($leftover in @($oldPrograms, $oldData)) {
+            if (Test-Path $leftover) { throw "$leftover still exists after the migration" }
+          }
 
       - name: Uninstall and check that nothing is left
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
 
-          powershell -ExecutionPolicy Bypass -File C:\sr-pkg\uninstall.ps1 -PurgeData -Force
+          powershell -ExecutionPolicy Bypass -File C:\wso-pkg\uninstall.ps1 -PurgeData -Force
           if ($LASTEXITCODE -ne 0) { throw "uninstall.ps1 failed with exit code $LASTEXITCODE" }
 
-          foreach ($leftover in @("$env:ProgramFiles\ScriptRunner", "$env:ProgramData\ScriptRunner")) {
+          foreach ($leftover in @("$env:ProgramFiles\WinSchedulerOptimized", "$env:ProgramData\WinSchedulerOptimized")) {
             if (Test-Path $leftover) { throw "$leftover still exists after uninstall -PurgeData" }
           }
 
-          # The extracted copy of scriptrunner.exe still runs; the service must be gone.
-          $status = & C:\sr-pkg\scriptrunner.exe service status | Out-String
+          # The extracted copy of win-scheduler-optimized.exe still runs; the service must be gone.
+          $status = & C:\wso-pkg\win-scheduler-optimized.exe service status | Out-String
           Write-Host $status
           if (-not $status.Contains('not installed')) {
             throw "expected the service to be 'not installed' after uninstall but got: $status"
@@ -171,14 +203,14 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          if (Test-Path C:\sr-pkg\uninstall.ps1) {
+          if (Test-Path C:\wso-pkg\uninstall.ps1) {
             try {
-              powershell -ExecutionPolicy Bypass -File C:\sr-pkg\uninstall.ps1 -PurgeData -Force
+              powershell -ExecutionPolicy Bypass -File C:\wso-pkg\uninstall.ps1 -PurgeData -Force
             } catch {
               Write-Host "uninstall skipped: $_"
             }
           }
-          Remove-Item -Recurse -Force C:\sr-ci -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force C:\wso-ci -ErrorAction SilentlyContinue
 
   publish:
     name: publish release
@@ -191,7 +223,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: scriptrunner-package
+          name: win-scheduler-optimized-package
           path: pkg
 
       # No checkout: gh needs the repository named explicitly.
