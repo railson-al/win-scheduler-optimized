@@ -1,6 +1,9 @@
 WinSchedulerOptimized - Guia de instalacao (Windows)
 ====================================================
 
+Este zip instala por linha de comando. O caminho mais simples e o instalador
+WinSchedulerOptimized-<versao>-x64-setup.exe, na mesma pagina de Releases.
+
 REQUISITOS
 - Windows 10/11 ou Windows Server 2016+
 - Sistema 64 bits (x64)
@@ -36,7 +39,8 @@ USAR
 
 ATUALIZAR
 Baixe o pacote mais novo, descompacte e execute novamente o install.ps1 dele
-(como administrador). Os dados sao mantidos.
+(como administrador), com a interface grafica fechada. Os dados e a pasta de
+dados em uso sao mantidos.
 
 VINDO DO SCRIPTRUNNER (NOME ANTIGO)
 Execute o install.ps1 normalmente. Ele remove o servico, os programas e o

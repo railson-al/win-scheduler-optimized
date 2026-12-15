@@ -68,6 +68,8 @@ enum Command {
 
 #[derive(Subcommand)]
 enum ServiceAction {
+    /// Install or upgrade and start the service, keeping the data. What the installers run.
+    Setup,
     /// Create the service (LocalSystem, automatic start) and lock down the data directory.
     Install,
     /// Stop the service if needed and remove it. The data directory is kept.
@@ -381,7 +383,7 @@ fn main() -> Result<()> {
     if let Command::Service { action } = &cli.command {
         return match action {
             ServiceAction::Run => service_run(&dir),
-            other => service_command(other, &dir),
+            other => service_command(other, &dir, cli.data_dir.as_deref()),
         };
     }
 
@@ -434,11 +436,20 @@ fn service_run(dir: &Path) -> Result<()> {
 }
 
 #[cfg(windows)]
-fn service_command(action: &ServiceAction, dir: &Path) -> Result<()> {
+fn service_command(action: &ServiceAction, dir: &Path, explicit: Option<&Path>) -> Result<()> {
     use win_scheduler_optimized_winsvc::manage;
 
     let dir = std::path::absolute(dir).context("resolving the data directory")?;
     match action {
+        ServiceAction::Setup => {
+            let executable = std::env::current_exe().context("finding this executable")?;
+            // Without an explicit directory, an existing installation keeps the one it has.
+            let used = manage::setup(&executable, explicit.map(|_| dir.as_path()), &dir)?;
+            println!(
+                "the WinSchedulerOptimized service is running (data in {})",
+                used.display()
+            );
+        }
         ServiceAction::Install => {
             let executable = std::env::current_exe().context("finding this executable")?;
             manage::install(&executable, &dir)?;
@@ -474,7 +485,7 @@ fn service_run(_dir: &Path) -> Result<()> {
 }
 
 #[cfg(not(windows))]
-fn service_command(_action: &ServiceAction, _dir: &Path) -> Result<()> {
+fn service_command(_action: &ServiceAction, _dir: &Path, _explicit: Option<&Path>) -> Result<()> {
     bail!("the Windows service only exists on Windows; use `win-scheduler-optimized daemon` here")
 }
 

@@ -71,7 +71,7 @@ Só no Windows (terminal elevado):
   service-start      Inicia o serviço
   service-stop       Para o serviço
   service-status     Mostra o estado do serviço
-  package            Gera dist\WinSchedulerOptimized-<versão>-x64.zip (installer\package.ps1)
+  package            Gera o setup.exe e o zip em dist\ (installer\package.ps1; exige o Inno Setup 6)
 endef
 
 help:

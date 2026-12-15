@@ -1,7 +1,8 @@
 name: Release
 
-# Builds the installer package on every version tag (and on demand), installs it on a clean Windows runner,
-# and publishes the package to a GitHub release when the tag is a version tag.
+# The whole process is described in docs/RELEASE.md. In short: pushing the tag vX.Y.Z checks the tag, builds the
+# zip and the setup executable, installs both on clean Windows machines, and publishes them.
+# Started by hand (workflow_dispatch) it does everything except publishing.
 
 on:
   push:
@@ -16,8 +17,43 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  check:
+    name: check version and changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: The tag matches Cargo.toml, is on main and has release notes
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME but Cargo.toml says $version"; exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::the tagged commit is not on main"; exit 1
+          fi
+          # The section of this version, up to the next "## " heading.
+          awk -v head="## $version" '/^## /{on = ($0 == head || index($0, head " ") == 1); next} on' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no notes under '## $version'"; exit 1
+          fi
+          cat notes.md
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: github.ref_type == 'tag'
+        with:
+          name: release-notes
+          path: notes.md
+          if-no-files-found: error
+
   package:
     name: package
+    needs: check
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -32,13 +68,14 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2.9.3
 
-      # package.ps1 builds the release binaries and writes the zip and its .sha256 into dist.
+      - name: Test
+        run: cargo test --workspace --locked
+
+      # Builds the release binaries and writes the zip, the setup executable (with the Inno Setup that comes
+      # with the runner) and their .sha256 files into dist.
       - name: Build the package
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          ./installer/package.ps1 -OutDir dist
-          if ($LASTEXITCODE -ne 0) { throw "package.ps1 failed with exit code $LASTEXITCODE" }
+        run: ./installer/package.ps1 -OutDir dist
 
       # Only the GUI asks for elevation (requireAdministrator in its manifest), as in ci.yml. The manifest is
       # plain XML text inside the .exe, so a byte search is enough.
@@ -58,179 +95,63 @@ jobs:
           }
 
           $gui = 'target\release\win-scheduler-optimized-gui.exe'
-          if (-not (Test-Path $gui)) { throw "$gui was not built" }
-          if (-not (Has-Manifest $gui)) {
-            throw "$gui does not embed requireAdministrator in its manifest"
-          }
-          Write-Host "$gui asks for elevation"
-
+          if (-not (Has-Manifest $gui)) { throw "$gui does not embed requireAdministrator in its manifest" }
           $service = 'target\release\win-scheduler-optimized.exe'
-          if (-not (Test-Path $service)) { throw "$service was not built" }
-          if (Has-Manifest $service) {
-            throw "$service asks for elevation, and only win-scheduler-optimized-gui.exe should"
-          }
-          Write-Host "$service does not ask for elevation"
+          if (Has-Manifest $service) { throw "$service asks for elevation, and only the GUI should" }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: win-scheduler-optimized-package
           path: |
             dist/*.zip
+            dist/*-setup.exe
             dist/*.sha256
           if-no-files-found: error
 
   smoke:
-    name: smoke (installed package)
+    name: smoke (${{ matrix.method }})
     needs: package
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        method: [zip, setup]
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: win-scheduler-optimized-package
           path: pkg
 
-      # Cleanup runs even when earlier steps fail. Uninstall may fail if the package was never installed.
-      - name: Install the package
+      - name: Install, upgrade, migrate and uninstall
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-
-          # The zip holds the package at its root: install.ps1 installs the service from the folder it sits in.
-          $zips = @(Get-ChildItem pkg -Filter *.zip)
-          if ($zips.Count -ne 1) { throw "expected one zip in pkg, found $($zips.Count)" }
-          Remove-Item -Recurse -Force C:\wso-pkg -ErrorAction SilentlyContinue
-          Expand-Archive -Path $zips[0].FullName -DestinationPath C:\wso-pkg -Force
-
-          powershell -ExecutionPolicy Bypass -File C:\wso-pkg\install.ps1
-          if ($LASTEXITCODE -ne 0) { throw "install.ps1 failed with exit code $LASTEXITCODE" }
-
-          $programs = "$env:ProgramFiles\WinSchedulerOptimized"
-          foreach ($file in @('win-scheduler-optimized.exe', 'win-scheduler-optimized-gui.exe')) {
-            if (-not (Test-Path (Join-Path $programs $file))) {
-              throw "$file was not installed to $programs"
-            }
-          }
-          $shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\WinSchedulerOptimized.lnk"
-          if (-not (Test-Path $shortcut)) { throw "Start Menu shortcut $shortcut was not created" }
-          Write-Host "Installed to $programs with a Start Menu shortcut"
-
-      # Uses the installed service executable. PowerShell does not stop on native command failures, so every
-      # call goes through Run: it echoes the output and throws on a non-zero exit code.
-      - name: Exercise the installed service
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $exe = "$env:ProgramFiles\WinSchedulerOptimized\win-scheduler-optimized.exe"
-
-          function Run {
-            $out = & $exe @args | Out-String
-            Write-Host $out
-            if ($LASTEXITCODE -ne 0) {
-              throw "win-scheduler-optimized $($args -join ' ') failed with exit code $LASTEXITCODE"
-            }
-            return $out
-          }
-
-          function Assert-Contains([string]$text, [string]$needle) {
-            if (-not $text.Contains($needle)) {
-              throw "expected output to contain '$needle' but got: $text"
-            }
-          }
-
-          # The service must be running after the installer ran.
-          Assert-Contains (Run service status) 'running'
-
-          # Add and run a script through the running service.
-          New-Item -ItemType Directory -Force -Path C:\wso-ci | Out-Null
-          Set-Content -Path C:\wso-ci\hello.bat -Encoding ascii -Value @('@echo off', 'echo hello-from-pkg')
-          Run add Hello C:\wso-ci\hello.bat | Out-Null
-          Assert-Contains (Run run Hello) 'hello-from-pkg'
-
-      # Turns the installation above into one with the product's old name (ScriptRunner), then installs the
-      # package over it: the task must survive, and nothing with the old name may be left.
-      - name: Migrate an installation with the old name
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $exe = "$env:ProgramFiles\WinSchedulerOptimized\win-scheduler-optimized.exe"
-          $oldPrograms = "$env:ProgramFiles\ScriptRunner"
-          $oldData = "$env:ProgramData\ScriptRunner"
-
-          powershell -ExecutionPolicy Bypass -File C:\wso-pkg\uninstall.ps1
-          if ($LASTEXITCODE -ne 0) { throw "uninstall.ps1 failed with exit code $LASTEXITCODE" }
-
-          Move-Item "$env:ProgramData\WinSchedulerOptimized" $oldData
-          Get-ChildItem $oldData -Filter 'win-scheduler-optimized.db*' |
-            Rename-Item -NewName { $_.Name -replace '^win-scheduler-optimized', 'scriptrunner' }
-          if (-not (Test-Path "$oldData\scriptrunner.db")) { throw 'the old database was not set up' }
-          New-Item -ItemType Directory $oldPrograms | Out-Null
-          Copy-Item C:\wso-pkg\win-scheduler-optimized.exe "$oldPrograms\scriptrunner.exe"
-          New-Service -Name ScriptRunner -BinaryPathName "`"$oldPrograms\scriptrunner.exe`" service run --data-dir $oldData" | Out-Null
-
-          powershell -ExecutionPolicy Bypass -File C:\wso-pkg\install.ps1
-          if ($LASTEXITCODE -ne 0) { throw "install.ps1 failed with exit code $LASTEXITCODE" }
-
-          $tasks = & $exe list | Out-String
-          Write-Host $tasks
-          if (-not $tasks.Contains('Hello')) { throw 'the task was lost in the migration' }
-          if (Get-Service ScriptRunner -ErrorAction SilentlyContinue) { throw 'the old service still exists' }
-          foreach ($leftover in @($oldPrograms, $oldData)) {
-            if (Test-Path $leftover) { throw "$leftover still exists after the migration" }
-          }
-
-      - name: Uninstall and check that nothing is left
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-
-          powershell -ExecutionPolicy Bypass -File C:\wso-pkg\uninstall.ps1 -PurgeData -Force
-          if ($LASTEXITCODE -ne 0) { throw "uninstall.ps1 failed with exit code $LASTEXITCODE" }
-
-          foreach ($leftover in @("$env:ProgramFiles\WinSchedulerOptimized", "$env:ProgramData\WinSchedulerOptimized")) {
-            if (Test-Path $leftover) { throw "$leftover still exists after uninstall -PurgeData" }
-          }
-
-          # The extracted copy of win-scheduler-optimized.exe still runs; the service must be gone.
-          $status = & C:\wso-pkg\win-scheduler-optimized.exe service status | Out-String
-          Write-Host $status
-          if (-not $status.Contains('not installed')) {
-            throw "expected the service to be 'not installed' after uninstall but got: $status"
-          }
-
-      # Cleanup runs even when earlier steps fail. Uninstall may fail if the package was never installed.
-      - name: Remove the service and test files
-        if: always()
-        shell: pwsh
-        run: |
-          if (Test-Path C:\wso-pkg\uninstall.ps1) {
-            try {
-              powershell -ExecutionPolicy Bypass -File C:\wso-pkg\uninstall.ps1 -PurgeData -Force
-            } catch {
-              Write-Host "uninstall skipped: $_"
-            }
-          }
-          Remove-Item -Recurse -Force C:\wso-ci -ErrorAction SilentlyContinue
+        run: ./installer/smoke-test.ps1 -Method ${{ matrix.method }} -PackageDir pkg
 
   publish:
     name: publish release
     needs: smoke
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: win-scheduler-optimized-package
           path: pkg
 
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: release-notes
+
       # No checkout: gh needs the repository named explicitly.
       - name: Create the GitHub release
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" pkg/* --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" pkg/* --verify-tag --title "WinSchedulerOptimized $GITHUB_REF_NAME" --notes-file notes.md

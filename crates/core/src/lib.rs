@@ -13,6 +13,7 @@ pub mod logs;
 pub mod models;
 pub mod paths;
 pub mod schedule;
+pub mod upgrade;
 
 pub use errors::{CoreError, Result};
 pub use models::{
