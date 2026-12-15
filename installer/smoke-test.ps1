@@ -78,7 +78,12 @@ function Assert-Contains([string]$text, [string]$needle) {
 }
 
 function Assert-Gone([string[]]$paths) {
-    foreach ($path in $paths) { if (Test-Path $path) { throw "$path still exists" } }
+    foreach ($path in $paths) { 
+        if (Test-Path $path) {
+            Get-ChildItem $path -Recurse -Force | Out-Host
+            throw "$path still exists"
+        }
+    }
 }
 
 function Assert-Installed([string]$dataDir) {

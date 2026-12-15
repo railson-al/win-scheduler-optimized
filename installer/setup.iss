@@ -49,6 +49,10 @@ WizardStyle=modern
 [Languages]
 Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
+[Dirs]
+; `service setup` cria a pasta antes do Inno, que por isso nao a removeria sozinho (so a remove se estiver vazia).
+Name: "{app}"; Flags: uninsalwaysuninstall
+
 [Files]
 ; Extraidos para a pasta temporaria; quem os copia para {app} e `service setup`.
 Source: "..\target\release\{#Exe}"; Flags: dontcopy
